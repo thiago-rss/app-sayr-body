@@ -1,0 +1,12 @@
+{
+  "name": "app-sayr-body",
+  "version": "0.1.0-mvp",
+  "private": true,
+  "type": "module",
+  "description": "Sayr Body — Escultor standalone de corpos acústicos e gerador de Impulse Responses (Modal + FDN 8 canais)",
+  "scripts": {
+    "test": "node --test scripts/test.mjs",
+    "gate": "node scripts/verify-gate.mjs",
+    "verify": "npm test && npm run gate"
+  }
+}

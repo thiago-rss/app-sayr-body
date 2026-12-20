@@ -1,0 +1,208 @@
+/**
+ * body-ir-engine.js — Sintetizador híbrido de Impulse Response (IR):
+ *   1. Banco Modal (16 ressonadores biquad bandpass em paralelo por geometria e material)
+ *   2. FDN de 8 canais com matriz ortogonal de Householder, atrasos mutuamente primos
+ *      derivados das dimensões X/Y/Z e absorção de agudos no loop de realimentação.
+ */
+
+const SPEED_OF_SOUND = 343;
+const PRIMES = [
+  149, 191, 239, 293, 353, 419, 487, 563,
+  641, 727, 821, 919, 1021, 1129, 1249, 1373,
+  1511, 1657, 1811, 1979, 2153, 2339, 2539, 2749,
+  2971, 3203, 3449, 3709, 3989, 4283, 4591, 4919
+];
+
+const BESSEL_RATIOS = [
+  1.0, 1.593, 2.136, 2.296, 2.653, 2.917, 3.155, 3.500,
+  3.600, 3.652, 4.059, 4.154, 4.479, 4.601, 4.903, 5.131
+];
+
+export const MATERIAL_PROFILES = {
+  wood: { label: 'Madeira', qScale: 28, hfAbsorb: 0.42, baseDecay: 0.65, brightness: 0.55 },
+  glass: { label: 'Vidro', qScale: 78, hfAbsorb: 0.14, baseDecay: 0.92, brightness: 0.88 },
+  brass: { label: 'Latão', qScale: 64, hfAbsorb: 0.22, baseDecay: 0.88, brightness: 0.82 },
+  stone: { label: 'Pedra', qScale: 42, hfAbsorb: 0.28, baseDecay: 0.84, brightness: 0.68 }
+};
+
+function nearestPrime(target) {
+  let best = PRIMES[0];
+  let bestErr = Infinity;
+  for (const p of PRIMES) {
+    const err = Math.abs(p - target);
+    if (err < bestErr) { bestErr = err; best = p; }
+  }
+  return best;
+}
+
+export function computeModalFrequencies(params) {
+  const { geometry = 'cavity', dimX = 1.2, dimY = 0.8, dimZ = 0.5 } = params;
+  const x = Math.max(0.15, dimX);
+  const y = Math.max(0.15, dimY);
+  const z = Math.max(0.15, dimZ);
+  const modes = [];
+
+  if (geometry === 'membrane') {
+    const f0 = Math.max(55, Math.min(420, 180 / Math.max(x, y)));
+    for (let i = 0; i < 16; i++) modes.push(f0 * BESSEL_RATIOS[i]);
+  } else if (geometry === 'plate') {
+    const f0 = Math.max(65, Math.min(480, 140 / (x * y)));
+    for (let m = 1; m <= 4; m++) {
+      for (let n = 1; n <= 4; n++) modes.push(f0 * ((m / x) ** 2 + (n / y) ** 2) * 0.45);
+    }
+  } else if (geometry === 'tube') {
+    const f0 = Math.max(55, Math.min(360, SPEED_OF_SOUND / (2 * x)));
+    for (let k = 1; k <= 16; k++) modes.push(f0 * k * (1 + 0.004 * k * k));
+  } else {
+    const raw = [];
+    for (let l = 0; l <= 3; l++) {
+      for (let m = 0; m <= 3; m++) {
+        for (let n = 0; n <= 2; n++) {
+          if (l === 0 && m === 0 && n === 0) continue;
+          raw.push((SPEED_OF_SOUND / 2) * Math.sqrt((l / x) ** 2 + (m / y) ** 2 + (n / z) ** 2));
+        }
+      }
+    }
+    raw.sort((a, b) => a - b);
+    for (let i = 0; i < 16; i++) modes.push(raw[i] || 220 * (i + 1));
+  }
+
+  return modes.map((f) => Math.max(45, Math.min(14000, f)));
+}
+
+export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
+  const {
+    geometry = 'cavity',
+    material = 'wood',
+    dimX = 1.2,
+    dimY = 0.8,
+    dimZ = 0.5,
+    damping = 0.35,
+    brightness = 0.65,
+    mix = 0.5,
+    durationSec = 1.6,
+    normalize = true
+  } = params;
+
+  const mat = MATERIAL_PROFILES[material] || MATERIAL_PROFILES.wood;
+  const dur = Math.max(0.2, Math.min(6.0, durationSec));
+  const numFrames = Math.floor(dur * sampleRate);
+  const outL = new Float32Array(numFrames);
+  const outR = new Float32Array(numFrames);
+
+  const freqs = computeModalFrequencies({ geometry, dimX, dimY, dimZ });
+  const modalGain = 1 - mix;
+  const fdnGain = mix;
+
+  if (modalGain > 0.001) {
+    const twoPi = 2 * Math.PI;
+    for (let m = 0; m < freqs.length; m++) {
+      const f = freqs[m];
+      if (f >= sampleRate * 0.45) continue;
+      const w0 = (twoPi * f) / sampleRate;
+      const q = Math.max(8, mat.qScale * (1.25 - damping * 0.85) / (1 + m * 0.08));
+      const alpha = Math.sin(w0) / (2 * q);
+      const a0 = 1 + alpha;
+      const a1 = (-2 * Math.cos(w0)) / a0;
+      const a2 = (1 - alpha) / a0;
+      const nb0 = alpha / a0;
+      const modeAmp = (1 / (1 + m * 0.22)) * (0.35 + brightness * 0.65) * (modalGain / 4);
+      const panL = m % 2 === 0 ? 0.82 : 0.55;
+      const panR = m % 2 === 0 ? 0.55 : 0.82;
+
+      let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+      for (let i = 0; i < numFrames; i++) {
+        const x0 = i === 0 ? 1.0 : 0.0;
+        const y0 = nb0 * (x0 - x2) - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x0;
+        y2 = y1; y1 = y0;
+        outL[i] += y0 * modeAmp * panL;
+        outR[i] += y0 * modeAmp * panR;
+      }
+    }
+  }
+
+  if (fdnGain > 0.001) {
+    const N = 8;
+    const baseDelayMs = Math.max(4, Math.min(45, ((dimX + dimY + dimZ) / 3) * 14));
+    const delays = [];
+    const lines = [];
+    const ptrs = new Int32Array(N);
+    const lpStates = new Float32Array(N);
+
+    for (let c = 0; c < N; c++) {
+      const pLen = nearestPrime(Math.floor(((baseDelayMs * (1 + c * 0.27)) / 1000) * sampleRate));
+      delays.push(pLen);
+      lines.push(new Float32Array(pLen));
+    }
+
+    const rt60 = Math.max(0.18, dur * (1.05 - damping * 0.55) * mat.baseDecay);
+    const avgDelaySec = (delays.reduce((a, b) => a + b, 0) / N) / sampleRate;
+    const fbGain = Math.min(0.975, Math.pow(10, (-3 * avgDelaySec) / rt60));
+    const lpCoeff = Math.max(0.08, Math.min(0.95, brightness * (1 - mat.hfAbsorb * 0.55)));
+    const readBuf = new Float32Array(N);
+
+    for (let i = 0; i < numFrames; i++) {
+      let sum = 0;
+      for (let c = 0; c < N; c++) {
+        const raw = lines[c][ptrs[c]];
+        lpStates[c] += lpCoeff * (raw - lpStates[c]);
+        readBuf[c] = lpStates[c];
+        sum += readBuf[c];
+      }
+
+      const scale = (2 / N) * sum;
+      const imp = i === 0 ? 0.5 : 0;
+      let lSum = 0, rSum = 0;
+      for (let c = 0; c < N; c++) {
+        lines[c][ptrs[c]] = (readBuf[c] - scale) * fbGain + (c % 2 === 0 ? imp : -imp * 0.7);
+        ptrs[c] = (ptrs[c] + 1) % delays[c];
+        if (c % 2 === 0) lSum += readBuf[c];
+        else rSum += readBuf[c];
+      }
+
+      outL[i] += (lSum / 4) * fdnGain;
+      outR[i] += (rSum / 4) * fdnGain;
+    }
+  }
+
+  let peak = 0;
+  for (const ch of [outL, outR]) {
+    let sum = 0;
+    for (let i = 0; i < numFrames; i++) {
+      if (!Number.isFinite(ch[i])) ch[i] = 0;
+      sum += ch[i];
+    }
+    const mean = numFrames > 0 ? sum / numFrames : 0;
+    for (let i = 0; i < numFrames; i++) {
+      ch[i] -= mean;
+      const a = Math.abs(ch[i]);
+      if (a > peak) peak = a;
+    }
+  }
+
+  if (normalize && peak > 1e-9) {
+    const g = 0.92 / peak;
+    for (let i = 0; i < numFrames; i++) {
+      outL[i] *= g;
+      outR[i] *= g;
+    }
+  }
+
+  return { left: outL, right: outR, sampleRate, freqs };
+}
+
+export async function renderBodyIRBuffer(params, sampleRate = 48000) {
+  const res = synthesizeBodyIRChannels(params, sampleRate);
+  const offline = new OfflineAudioContext(2, res.left.length, sampleRate);
+  const buf = offline.createBuffer(2, res.left.length, sampleRate);
+  buf.copyToChannel(res.left, 0);
+  buf.copyToChannel(res.right, 1);
+
+  const src = offline.createBufferSource();
+  src.buffer = buf;
+  src.connect(offline.destination);
+  src.start(0);
+
+  return { audioBuffer: await offline.startRendering(), freqs: res.freqs };
+}

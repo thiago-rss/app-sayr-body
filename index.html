@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none';" />
+  <title>Sayr Body — Corpos Acústicos e IR</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <header class="app-header" data-sayr-header>
+    <div class="brand">
+      <span class="app-title">Sayr Body</span>
+      <span id="status-pill" class="status-pill">IR Pronto</span>
+    </div>
+    <div class="header-actions">
+      <button id="btn-audio-toggle" type="button">Iniciar Áudio</button>
+      <button id="btn-export" type="button">Exportar IR</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <canvas id="primary-canvas" aria-label="Geometria acústica e forma de onda do Impulse Response"></canvas>
+
+    <section id="controls-panel" class="controls-panel" aria-label="Parâmetros do Corpo Acústico">
+      <div class="toolbar-row">
+        <select id="sel-geometry" aria-label="Geometria acústica">
+          <option value="cavity">Cavidade 3D</option>
+          <option value="plate">Placa Retangular</option>
+          <option value="membrane">Membrana Circular</option>
+          <option value="tube">Tubo Cilíndrico</option>
+        </select>
+        <select id="sel-material" aria-label="Material acústico">
+          <option value="wood">Madeira</option>
+          <option value="glass">Vidro</option>
+          <option value="brass">Latão</option>
+          <option value="stone">Pedra</option>
+        </select>
+        <select id="sel-bitdepth" aria-label="Formato WAV">
+          <option value="24">WAV 24-bit PCM</option>
+          <option value="32">WAV 32-bit Float</option>
+        </select>
+        <button id="btn-audition-dirac" type="button">Impulso</button>
+        <button id="btn-audition-plectrum" type="button">Palheta</button>
+        <button id="btn-audition-pluck" type="button">Corda Seca</button>
+        <button id="btn-mic" type="button">Microfone</button>
+      </div>
+
+      <div class="controls-grid">
+        <label class="ctrl"><span>X (m): <strong id="val-x">1.2</strong></span><input id="rng-x" type="range" min="0.2" max="4.0" step="0.1" value="1.2" /></label>
+        <label class="ctrl"><span>Y (m): <strong id="val-y">0.8</strong></span><input id="rng-y" type="range" min="0.2" max="4.0" step="0.1" value="0.8" /></label>
+        <label class="ctrl"><span>Z (m): <strong id="val-z">0.5</strong></span><input id="rng-z" type="range" min="0.2" max="4.0" step="0.1" value="0.5" /></label>
+        <label class="ctrl"><span>Amortecimento: <strong id="val-damp">35%</strong></span><input id="rng-damp" type="range" min="0.05" max="0.95" step="0.01" value="0.35" /></label>
+        <label class="ctrl"><span>Brilho: <strong id="val-bright">65%</strong></span><input id="rng-bright" type="range" min="0.1" max="1.0" step="0.01" value="0.65" /></label>
+        <label class="ctrl"><span>Modal ↔ FDN: <strong id="val-mix">50%</strong></span><input id="rng-mix" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
+        <label class="ctrl"><span>Duração IR: <strong id="val-dur">1.6s</strong></span><input id="rng-dur" type="range" min="0.2" max="6.0" step="0.1" value="1.6" /></label>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
