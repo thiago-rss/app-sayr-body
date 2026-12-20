@@ -97,7 +97,8 @@ export class BodyCanvasView {
       ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.beginPath(); ctx.moveTo(12, midY); ctx.lineTo(w - 12, midY); ctx.stroke();
 
-      const data = irBuffer.getChannelData(0);
+      const data = typeof irBuffer.getChannelData === "function" ? irBuffer.getChannelData(0) : irBuffer.left;
+      if (!data || data.length === 0) return;
       const bins = Math.max(40, Math.floor(w - 24));
       const stride = Math.max(1, Math.floor(data.length / bins));
       ctx.beginPath();

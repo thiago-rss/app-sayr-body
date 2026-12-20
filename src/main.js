@@ -1,5 +1,5 @@
-import { encodeWavFromAudioBuffer, triggerBlobDownload } from './core/wav-encoder.js';
-import { renderBodyIRBuffer } from './dsp/body-ir-engine.js';
+import { encodeWavArrayBufferFromChannels, triggerBlobDownload } from './core/wav-encoder.js';
+import { synthesizeBodyIRChannels } from './dsp/body-ir-engine.js';
 import { BODY_DEMO_PRESETS } from './dsp/body-demo-presets.js';
 import { BodyCanvasView } from './ui/body-canvas.js';
 
@@ -42,6 +42,7 @@ let micStream = null;
 let micSource = null;
 let userBufferSource = null;
 let currentIR = null;
+let currentIRData = null;
 let currentFreqs = [];
 let currentSpectral = null;
 let regenTimer = null;
@@ -84,40 +85,68 @@ function updateRoutingGains() {
   }
 }
 
-async function ensureAudio() {
-  if (!audioCtx) {
-    audioCtx = new AudioContext({ latencyHint: 'interactive' });
-    await audioCtx.audioWorklet.addModule('./src/dsp/sayr-body-processor.js');
-    workletNode = new AudioWorkletNode(audioCtx, 'sayr-body-processor', {
-      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2]
-    });
-    convolverNode = audioCtx.createConvolver();
-    convolverNode.normalize = false;
-    dryGain = audioCtx.createGain();
-    wetGain = audioCtx.createGain();
-    updateRoutingGains();
-
-    workletNode.connect(dryGain);
-    dryGain.connect(audioCtx.destination);
-    workletNode.connect(convolverNode);
-    convolverNode.connect(wetGain);
-    wetGain.connect(audioCtx.destination);
-    if (currentIR) convolverNode.buffer = currentIR;
+function syncIRToConvolver() {
+  if (!audioCtx || !convolverNode) return;
+  if (!currentIRData || currentIRData.sampleRate !== audioCtx.sampleRate) {
+    regenerateIR();
+    return;
   }
-  if (audioCtx.state !== 'running') await audioCtx.resume();
-  btnAudio.textContent = 'Pausar Áudio';
+  const buf = audioCtx.createBuffer(2, currentIRData.left.length, audioCtx.sampleRate);
+  buf.copyToChannel(currentIRData.left, 0);
+  buf.copyToChannel(currentIRData.right, 1);
+  currentIR = buf;
+  convolverNode.buffer = currentIR;
+}
+
+async function ensureAudio() {
+  try {
+    if (!audioCtx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioCtx({ latencyHint: 'interactive' });
+      await audioCtx.audioWorklet.addModule('./src/dsp/sayr-body-processor.js');
+      workletNode = new AudioWorkletNode(audioCtx, 'sayr-body-processor', {
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2]
+      });
+      convolverNode = audioCtx.createConvolver();
+      convolverNode.normalize = false;
+      dryGain = audioCtx.createGain();
+      wetGain = audioCtx.createGain();
+      updateRoutingGains();
+
+      workletNode.connect(dryGain);
+      dryGain.connect(audioCtx.destination);
+      workletNode.connect(convolverNode);
+      convolverNode.connect(wetGain);
+      wetGain.connect(audioCtx.destination);
+      syncIRToConvolver();
+    }
+    if (audioCtx.state !== 'running') await audioCtx.resume();
+    btnAudio.textContent = 'Pausar Áudio';
+  } catch (err) {
+    console.error('[sayr-body] Erro ao inicializar áudio:', err);
+    setStatus('Erro de áudio: ' + (err?.message || 'ver console'));
+    throw err;
+  }
 }
 
 async function regenerateIR() {
   setStatus('Sintetizando IR...');
   const sr = audioCtx ? audioCtx.sampleRate : 48000;
-  const { audioBuffer, freqs, spectralDecay, rt60Bands } = await renderBodyIRBuffer(params, sr);
-  currentIR = audioBuffer;
-  currentFreqs = freqs;
-  currentSpectral = spectralDecay;
-  if (convolverNode) convolverNode.buffer = currentIR;
-  canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
-  setStatus(`RT60 L${rt60Bands.low.toFixed(1)} M${rt60Bands.mid.toFixed(1)} H${rt60Bands.high.toFixed(1)}s`);
+  const res = synthesizeBodyIRChannels(params, sr);
+  currentIRData = { left: res.left, right: res.right, sampleRate: res.sampleRate };
+  currentFreqs = res.freqs;
+  currentSpectral = res.spectralDecay;
+  if (audioCtx && convolverNode) {
+    const buf = audioCtx.createBuffer(2, res.left.length, audioCtx.sampleRate);
+    buf.copyToChannel(res.left, 0);
+    buf.copyToChannel(res.right, 1);
+    currentIR = buf;
+    convolverNode.buffer = currentIR;
+  } else {
+    currentIR = currentIRData;
+  }
+  canvasView.draw(params, currentIRData, currentFreqs, currentSpectral);
+  setStatus(`RT60 L${res.rt60Bands.low.toFixed(1)} M${res.rt60Bands.mid.toFixed(1)} H${res.rt60Bands.high.toFixed(1)}s`);
 }
 
 function scheduleRegenerate() {
@@ -194,8 +223,13 @@ selDemoPreset.addEventListener('change', () => {
 });
 
 btnAudio.addEventListener('click', async () => {
-  if (!audioCtx || audioCtx.state !== 'running') await ensureAudio();
-  else { await audioCtx.suspend(); btnAudio.textContent = 'Retomar Áudio'; }
+  if (!audioCtx || audioCtx.state !== 'running') {
+    await ensureAudio();
+    workletNode?.port.postMessage({ type: 'trigger', exciter: 'pluck' });
+  } else {
+    await audioCtx.suspend();
+    btnAudio.textContent = 'Retomar Áudio';
+  }
 });
 
 document.getElementById('btn-audition-dirac').addEventListener('click', () => triggerExciter('dirac'));
@@ -363,10 +397,10 @@ btnMic.addEventListener('click', async () => {
 });
 
 btnExport.addEventListener('click', async () => {
-  if (!currentIR) await regenerateIR();
+  if (!currentIRData) await regenerateIR();
   const bitDepth = Number(selBitDepth.value) || 24;
-  const blob = encodeWavFromAudioBuffer(currentIR, { bitDepth, normalize: false, removeDcOffset: true });
-  triggerBlobDownload(blob, `sayr-body-${params.geometry}-${params.material}-${params.normMode}-${bitDepth}bit.wav`);
+  const ab = encodeWavArrayBufferFromChannels([currentIRData.left, currentIRData.right], currentIRData.sampleRate, { bitDepth, normalize: false, removeDcOffset: true });
+  triggerBlobDownload(new Blob([ab], { type: 'audio/wav' }), `sayr-body-${params.geometry}-${params.material}-${params.normMode}-${bitDepth}bit.wav`);
   setStatus(`WAV ${bitDepth}-bit salvo`);
 });
 
@@ -395,4 +429,4 @@ for (const [id, valId, key, fmt] of rangeBindings) {
 
 window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
 regenerateIR();
-console.info(`[${APP_SLUG}] v0.7.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.7.1-beta standalone pronto.`);
