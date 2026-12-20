@@ -27,6 +27,8 @@ const params = {
   stereoWidth: 0.85,
   tiltDb: 0,
   lowCutHz: 20,
+  reverseIr: false,
+  invertPhase: false,
   normalize: true,
   normMode: 'peak'
 };
@@ -54,6 +56,8 @@ const btnExport = document.getElementById('btn-export');
 const btnMic = document.getElementById('btn-mic');
 const btnLoop = document.getElementById('btn-loop');
 const btnAbSlot = document.getElementById('btn-ab-slot');
+const btnReverseIr = document.getElementById('btn-reverse-ir');
+const btnInvertPhase = document.getElementById('btn-invert-phase');
 const btnBypass = document.getElementById('btn-bypass');
 const btnViewMode = document.getElementById('btn-view-mode');
 const selDemoPreset = document.getElementById('sel-demo-preset');
@@ -148,6 +152,8 @@ function syncUIFromParams() {
     document.getElementById(id).value = String(params[key]);
     document.getElementById(valId).textContent = fmt(params[key]);
   }
+  if (btnReverseIr) { btnReverseIr.classList.toggle('is-active', Boolean(params.reverseIr)); btnReverseIr.setAttribute('aria-pressed', String(Boolean(params.reverseIr))); }
+  if (btnInvertPhase) { btnInvertPhase.classList.toggle('is-active', Boolean(params.invertPhase)); btnInvertPhase.setAttribute('aria-pressed', String(Boolean(params.invertPhase))); }
 }
 
 async function applyDemoPreset(presetId) {
@@ -195,7 +201,7 @@ document.getElementById('btn-audition-pluck').addEventListener('click', () => tr
 document.getElementById('btn-audition-noise').addEventListener('click', () => triggerExciter('pink'));
 
 btnExportPack.addEventListener('click', () => {
-  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.5.0-beta', params: { ...params } };
+  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.6.0-beta', params: { ...params } };
   triggerBlobDownload(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), `sayr-body-${params.geometry}-${params.material}.sayrpack`);
   setStatus('.sayrpack salvo');
 });
@@ -240,6 +246,18 @@ btnAbSlot?.addEventListener('click', () => {
   activeSlot = activeSlot === 'A' ? 'B' : 'A';
   Object.assign(params, abSnapshots[activeSlot]);
   btnAbSlot.textContent = `Corpo: ${activeSlot}`;
+  syncUIFromParams();
+  regenerateIR();
+});
+
+btnReverseIr?.addEventListener('click', () => {
+  params.reverseIr = !params.reverseIr;
+  syncUIFromParams();
+  regenerateIR();
+});
+
+btnInvertPhase?.addEventListener('click', () => {
+  params.invertPhase = !params.invertPhase;
   syncUIFromParams();
   regenerateIR();
 });
@@ -339,4 +357,4 @@ for (const [id, valId, key, fmt] of rangeBindings) {
 
 window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
 regenerateIR();
-console.info(`[${APP_SLUG}] v0.5.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.6.0-beta standalone pronto.`);

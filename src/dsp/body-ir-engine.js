@@ -147,6 +147,8 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     stereoWidth = 0.85,
     tiltDb = 0,
     lowCutHz = 20,
+    reverseIr = false,
+    invertPhase = false,
     normalize = true,
     normMode = 'peak'
   } = params;
@@ -283,6 +285,14 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     const side = 0.5 * (outL[i] - outR[i]) * width;
     outL[i] = mid + side;
     outR[i] = mid - side;
+  }
+
+  if (reverseIr) {
+    outL.reverse();
+    outR.reverse();
+  }
+  if (invertPhase) {
+    for (let i = 0; i < numFrames; i++) { outL[i] = -outL[i]; outR[i] = -outR[i]; }
   }
 
   // Aplicar Predelay preservando comprimento total
