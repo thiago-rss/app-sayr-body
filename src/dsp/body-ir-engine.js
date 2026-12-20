@@ -176,7 +176,7 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
       const a1 = (-2 * Math.cos(w0)) / a0;
       const a2 = (1 - alpha) / a0;
       const nb0 = alpha / a0;
-      const modeAmp = (1 / (1 + m * 0.22)) * (0.35 + brightness * 0.65) * (modalGain / 4);
+      const modeAmp = (1 / (1 + m * 0.16)) * (0.45 + brightness * 0.85) * (modalGain * 1.85);
       const panL = m % 2 === 0 ? 0.82 : 0.55;
       const panR = m % 2 === 0 ? 0.55 : 0.82;
 
@@ -217,7 +217,8 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     const readBuf = new Float32Array(N);
 
     for (let i = 0; i < numFrames; i++) {
-      let diffused = i === 0 ? 0.65 : 0;
+      const excLen = Math.max(16, Math.floor(sampleRate * 0.002));
+      let diffused = i < excLen ? Math.sin((Math.PI * i) / excLen) * 0.42 : 0;
       for (let st = 0; st < ALLPASS_DELAYS.length; st++) {
         const b = apBufs[st];
         const p = apPtrs[st];
@@ -303,6 +304,13 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     }
     outL.fill(0, 0, predelayFrames);
     outR.fill(0, 0, predelayFrames);
+  }
+
+  const smoothAttack = Math.min(numFrames, Math.floor(sampleRate * 0.0015));
+  for (let i = 0; i < smoothAttack; i++) {
+    const w = 0.25 + 0.75 * (i / Math.max(1, smoothAttack));
+    outL[i] *= w;
+    outR[i] *= w;
   }
 
   let peak = 0;

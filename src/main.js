@@ -55,7 +55,15 @@ let wetAmount = 0.8;
 let bypass = false;
 let loopOn = false;
 
-const canvasView = new BodyCanvasView(document.getElementById('primary-canvas'));
+const canvasView = new BodyCanvasView(document.getElementById('primary-canvas'), {
+  onStrike: () => { triggerExciter('pluck'); },
+  onSculpt: (dx, dy) => {
+    params.dimX = Number(Math.max(0.2, Math.min(4.0, params.dimX + dx)).toFixed(1));
+    params.dimY = Number(Math.max(0.2, Math.min(4.0, params.dimY + dy)).toFixed(1));
+    syncUIFromParams();
+    scheduleRegenerate();
+  }
+});
 const elStatus = document.getElementById('status-pill');
 const btnAudio = document.getElementById('btn-audio-toggle');
 const btnExport = document.getElementById('btn-export');
@@ -117,8 +125,8 @@ function updateRoutingGains() {
     dryGain.gain.value = 1.0;
     wetGain.gain.value = 0.0;
   } else {
-    dryGain.gain.value = 1 - wetAmount;
-    wetGain.gain.value = wetAmount;
+    dryGain.gain.value = Math.cos(wetAmount * Math.PI * 0.5);
+    wetGain.gain.value = Math.sin(wetAmount * Math.PI * 0.5) * 1.25;
   }
 }
 
@@ -145,7 +153,7 @@ async function ensureAudio() {
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2]
       });
       convolverNode = audioCtx.createConvolver();
-      convolverNode.normalize = false;
+      convolverNode.normalize = true;
       dryGain = audioCtx.createGain();
       wetGain = audioCtx.createGain();
       masterGain = audioCtx.createGain();

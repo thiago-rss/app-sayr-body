@@ -1,13 +1,76 @@
-const MAT_COLORS = { wood: '#e5a93c', glass: '#6ee7e7', brass: '#f4c95d', stone: '#a8b2c1' };
+/* body-canvas.js — Escultura acústica interativa Sayr Instrumentarium
+ * - Clique no corpo para excitar (pluck) com onda de ressonância
+ * - Arraste horizontal/vertical para esculpir dimensões X e Y em tempo real
+ */
+
+function readPalette() {
+  const cs = getComputedStyle(document.documentElement);
+  const g = (v, fb) => (cs.getPropertyValue(v) || '').trim() || fb;
+  const light = document.documentElement.getAttribute('data-color-scheme') === 'light';
+  return {
+    gold: g('--accent-gold', '#dfb86c'),
+    compare: g('--accent-compare', '#7bb8de'),
+    micro: g('--accent-micro', '#c8a3de'),
+    ink: g('--text-primary', '#f2eadf'),
+    muted: g('--text-muted', '#bfb3a3'),
+    wire: light ? 'rgba(28, 23, 18, 0.35)' : 'rgba(242, 234, 223, 0.35)',
+    grid: light ? 'rgba(28, 23, 18, 0.14)' : 'rgba(242, 234, 223, 0.12)'
+  };
+}
 
 export class BodyCanvasView {
-  constructor(canvas) {
+  constructor(canvas, callbacks = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.callbacks = callbacks;
     this.viewMode = 'waveform'; // 'waveform' | 'spectrum'
+    this.dragStart = null;
+    this.dragMoved = false;
+    this.ripple = 0;
+    this.lastArgs = null;
+    this.bindPointer();
+  }
+
+  bindPointer() {
+    this.canvas.addEventListener('pointerdown', (ev) => {
+      this.canvas.setPointerCapture(ev.pointerId);
+      this.dragStart = { x: ev.clientX, y: ev.clientY };
+      this.dragMoved = false;
+    });
+
+    this.canvas.addEventListener('pointermove', (ev) => {
+      if (!this.dragStart || ev.buttons === 0) return;
+      const dx = ev.clientX - this.dragStart.x;
+      const dy = ev.clientY - this.dragStart.y;
+      if (Math.hypot(dx, dy) > 6) {
+        this.dragMoved = true;
+        this.dragStart = { x: ev.clientX, y: ev.clientY };
+        this.callbacks.onSculpt?.(dx * 0.012, -dy * 0.012);
+      }
+    });
+
+    const end = () => {
+      if (this.dragStart && !this.dragMoved) {
+        this.ripple = 1.0;
+        this.callbacks.onStrike?.();
+        this.animateRipple();
+      }
+      this.dragStart = null;
+      this.dragMoved = false;
+    };
+    this.canvas.addEventListener('pointerup', end);
+    this.canvas.addEventListener('pointercancel', end);
+  }
+
+  animateRipple() {
+    if (this.ripple <= 0.02) { this.ripple = 0; return; }
+    this.ripple *= 0.88;
+    if (this.lastArgs) this.draw(...this.lastArgs);
+    requestAnimationFrame(() => this.animateRipple());
   }
 
   draw(params, irBuffer, freqs = [], spectralDecay = null) {
+    this.lastArgs = [params, irBuffer, freqs, spectralDecay];
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = this.canvas.clientWidth || 360;
     const h = this.canvas.clientHeight || 260;
@@ -20,7 +83,9 @@ export class BodyCanvasView {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    const accent = MAT_COLORS[params.material] || '#e5a93c';
+    const pal = readPalette();
+    const matColors = { wood: pal.gold, glass: pal.compare, brass: pal.gold, stone: pal.micro };
+    const accent = matColors[params.material] || pal.gold;
     const topH = h * 0.56;
     const cx = w * 0.5;
     const cy = topH * 0.52;
@@ -29,19 +94,38 @@ export class BodyCanvasView {
     const sy = Math.min(topH * 0.34, 60) * (0.45 + params.dimY * 0.22);
     const sz = Math.min(topH * 0.28, 55) * (0.45 + params.dimZ * 0.22);
 
+    // Expanding acoustic ripple when clicked
+    if (this.ripple > 0.02) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, (1 - this.ripple) * Math.min(w, topH) * 0.65 + 16, 0, Math.PI * 2);
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = this.ripple * 0.65;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     ctx.strokeStyle = accent;
-    ctx.fillStyle = `${accent}1a`;
     ctx.lineWidth = 1.8;
 
+    const fillSoft = () => {
+      ctx.save();
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.14;
+      ctx.fill();
+      ctx.restore();
+    };
+
     if (params.geometry === 'membrane') {
-      ctx.beginPath(); ctx.ellipse(cx, cy, sx, sy * 0.65, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy, sx, sy * 0.65, 0, 0, Math.PI * 2); fillSoft(); ctx.stroke();
       for (let r = 0.35; r < 0.9; r += 0.28) {
         ctx.beginPath(); ctx.ellipse(cx, cy, sx * r, sy * 0.65 * r, 0, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.stroke();
+        ctx.strokeStyle = pal.grid; ctx.stroke();
       }
     } else if (params.geometry === 'tube') {
       ctx.beginPath(); ctx.ellipse(cx - sx * 0.7, cy, sy * 0.3, sy * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(cx + sx * 0.7, cy, sy * 0.3, sy * 0.55, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx + sx * 0.7, cy, sy * 0.3, sy * 0.55, 0, 0, Math.PI * 2); fillSoft(); ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(cx - sx * 0.7, cy - sy * 0.55); ctx.lineTo(cx + sx * 0.7, cy - sy * 0.55);
       ctx.moveTo(cx - sx * 0.7, cy + sy * 0.55); ctx.lineTo(cx + sx * 0.7, cy + sy * 0.55);
@@ -57,14 +141,20 @@ export class BodyCanvasView {
       ctx.beginPath();
       ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]);
       ctx.lineTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[3][0], pts[3][1]);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.closePath(); fillSoft(); ctx.stroke();
 
       ctx.beginPath();
       ctx.moveTo(pts[3][0], pts[3][1]); ctx.lineTo(pts[7][0], pts[7][1]);
       ctx.lineTo(pts[6][0], pts[6][1]); ctx.lineTo(pts[5][0], pts[5][1]);
       ctx.lineTo(pts[1][0], pts[1][1]); ctx.moveTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[6][0], pts[6][1]);
-      ctx.strokeStyle = 'rgba(238,241,247,0.35)'; ctx.stroke();
+      ctx.strokeStyle = pal.wire; ctx.stroke();
     }
+
+    ctx.fillStyle = pal.muted;
+    ctx.font = '10px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`${params.dimX.toFixed(1)} × ${params.dimY.toFixed(1)} × ${params.dimZ.toFixed(1)} m · Clique: Excitar · Arraste: Esculpir X/Y`, cx, topH - 4);
+    ctx.textAlign = 'left';
 
     const waveTop = topH + 8;
     const waveH = h - waveTop - 12;
@@ -72,9 +162,9 @@ export class BodyCanvasView {
 
     if (this.viewMode === 'spectrum' && spectralDecay) {
       const bands = [
-        { data: spectralDecay.low, color: '#e5a93c', label: 'Graves' },
-        { data: spectralDecay.mid, color: '#5bc0be', label: 'Médios' },
-        { data: spectralDecay.high, color: '#d972ff', label: 'Agudos' }
+        { data: spectralDecay.low, color: pal.gold, label: 'Graves' },
+        { data: spectralDecay.mid, color: pal.compare, label: 'Médios' },
+        { data: spectralDecay.high, color: pal.micro, label: 'Agudos' }
       ];
       for (const b of bands) {
         ctx.beginPath();
@@ -94,10 +184,10 @@ export class BodyCanvasView {
         ctx.fillText(b.label, 14 + idx * 54, waveTop + 10);
       });
     } else if (irBuffer) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = pal.grid;
       ctx.beginPath(); ctx.moveTo(12, midY); ctx.lineTo(w - 12, midY); ctx.stroke();
 
-      const data = typeof irBuffer.getChannelData === "function" ? irBuffer.getChannelData(0) : irBuffer.left;
+      const data = typeof irBuffer.getChannelData === 'function' ? irBuffer.getChannelData(0) : irBuffer.left;
       if (!data || data.length === 0) return;
       const bins = Math.max(40, Math.floor(w - 24));
       const stride = Math.max(1, Math.floor(data.length / bins));
@@ -115,12 +205,12 @@ export class BodyCanvasView {
         ctx.lineTo(px, midY + amp);
       }
       ctx.strokeStyle = accent;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.3;
       ctx.stroke();
     }
 
     if (freqs.length > 0 && this.viewMode === 'waveform') {
-      ctx.fillStyle = 'rgba(238,241,247,0.5)';
+      ctx.fillStyle = pal.muted;
       for (let i = 0; i < Math.min(16, freqs.length); i++) {
         const normX = Math.log2(Math.max(55, freqs[i]) / 55) / Math.log2(14000 / 55);
         ctx.fillRect(12 + Math.max(0, Math.min(1, normX)) * (w - 24), waveTop, 1.5, 6);
