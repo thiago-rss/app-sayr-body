@@ -22,28 +22,50 @@ const params = {
   brightness: 0.65,
   mix: 0.5,
   durationSec: 1.6,
-  normalize: true
+  normalize: true,
+  normMode: 'peak'
 };
 
 let audioCtx = null;
 let workletNode = null;
 let convolverNode = null;
+let dryGain = null;
+let wetGain = null;
 let micStream = null;
 let micSource = null;
 let currentIR = null;
 let currentFreqs = [];
+let currentSpectral = null;
 let regenTimer = null;
+let wetAmount = 0.8;
+let bypass = false;
+let loopOn = false;
 
 const canvasView = new BodyCanvasView(document.getElementById('primary-canvas'));
 const elStatus = document.getElementById('status-pill');
 const btnAudio = document.getElementById('btn-audio-toggle');
 const btnExport = document.getElementById('btn-export');
 const btnMic = document.getElementById('btn-mic');
+const btnLoop = document.getElementById('btn-loop');
+const btnBypass = document.getElementById('btn-bypass');
+const btnViewMode = document.getElementById('btn-view-mode');
 const selGeometry = document.getElementById('sel-geometry');
 const selMaterial = document.getElementById('sel-material');
+const selNorm = document.getElementById('sel-norm');
 const selBitDepth = document.getElementById('sel-bitdepth');
 
 function setStatus(t) { if (elStatus) elStatus.textContent = t; }
+
+function updateRoutingGains() {
+  if (!dryGain || !wetGain) return;
+  if (bypass) {
+    dryGain.gain.value = 1.0;
+    wetGain.gain.value = 0.0;
+  } else {
+    dryGain.gain.value = 1 - wetAmount;
+    wetGain.gain.value = wetAmount;
+  }
+}
 
 async function ensureAudio() {
   if (!audioCtx) {
@@ -54,8 +76,15 @@ async function ensureAudio() {
     });
     convolverNode = audioCtx.createConvolver();
     convolverNode.normalize = false;
+    dryGain = audioCtx.createGain();
+    wetGain = audioCtx.createGain();
+    updateRoutingGains();
+
+    workletNode.connect(dryGain);
+    dryGain.connect(audioCtx.destination);
     workletNode.connect(convolverNode);
-    convolverNode.connect(audioCtx.destination);
+    convolverNode.connect(wetGain);
+    wetGain.connect(audioCtx.destination);
     if (currentIR) convolverNode.buffer = currentIR;
   }
   if (audioCtx.state !== 'running') await audioCtx.resume();
@@ -65,16 +94,17 @@ async function ensureAudio() {
 async function regenerateIR() {
   setStatus('Sintetizando IR...');
   const sr = audioCtx ? audioCtx.sampleRate : 48000;
-  const { audioBuffer, freqs } = await renderBodyIRBuffer(params, sr);
+  const { audioBuffer, freqs, spectralDecay } = await renderBodyIRBuffer(params, sr);
   currentIR = audioBuffer;
   currentFreqs = freqs;
+  currentSpectral = spectralDecay;
   if (convolverNode) convolverNode.buffer = currentIR;
-  canvasView.draw(params, currentIR, currentFreqs);
-  setStatus(`IR ${params.durationSec.toFixed(1)}s`);
+  canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
+  setStatus(`IR ${params.durationSec.toFixed(1)}s (${params.normMode.toUpperCase()})`);
 }
 
 function scheduleRegenerate() {
-  canvasView.draw(params, currentIR, currentFreqs);
+  canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
   clearTimeout(regenTimer);
   regenTimer = setTimeout(() => regenerateIR().catch((err) => console.error(err)), 90);
 }
@@ -91,8 +121,30 @@ btnAudio.addEventListener('click', async () => {
 });
 
 document.getElementById('btn-audition-dirac').addEventListener('click', () => triggerExciter('dirac'));
-document.getElementById('btn-audition-plectrum').addEventListener('click', () => triggerExciter('plectrum'));
 document.getElementById('btn-audition-pluck').addEventListener('click', () => triggerExciter('pluck'));
+
+btnLoop.addEventListener('click', async () => {
+  await ensureAudio();
+  if (!currentIR) await regenerateIR();
+  loopOn = !loopOn;
+  btnLoop.classList.toggle('is-active', loopOn);
+  btnLoop.setAttribute('aria-pressed', String(loopOn));
+  workletNode.port.postMessage({ type: 'setLoop', active: loopOn });
+});
+
+btnBypass.addEventListener('click', () => {
+  bypass = !bypass;
+  btnBypass.classList.toggle('is-active', bypass);
+  btnBypass.setAttribute('aria-pressed', String(bypass));
+  updateRoutingGains();
+  setStatus(bypass ? 'Bypass (Dry)' : 'Convolução Ativa');
+});
+
+btnViewMode.addEventListener('click', () => {
+  canvasView.viewMode = canvasView.viewMode === 'waveform' ? 'spectrum' : 'waveform';
+  btnViewMode.textContent = canvasView.viewMode === 'waveform' ? 'Vista: Onda' : 'Vista: Espectro';
+  canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
+});
 
 btnMic.addEventListener('click', async () => {
   await ensureAudio();
@@ -120,13 +172,22 @@ btnMic.addEventListener('click', async () => {
 btnExport.addEventListener('click', async () => {
   if (!currentIR) await regenerateIR();
   const bitDepth = Number(selBitDepth.value) || 24;
-  const blob = encodeWavFromAudioBuffer(currentIR, { bitDepth, normalize: true, removeDcOffset: true });
-  triggerBlobDownload(blob, `sayr-body-${params.geometry}-${params.material}-${bitDepth}bit.wav`);
+  const blob = encodeWavFromAudioBuffer(currentIR, { bitDepth, normalize: false, removeDcOffset: true });
+  triggerBlobDownload(blob, `sayr-body-${params.geometry}-${params.material}-${params.normMode}-${bitDepth}bit.wav`);
   setStatus(`WAV ${bitDepth}-bit salvo`);
 });
 
 selGeometry.addEventListener('change', () => { params.geometry = selGeometry.value; scheduleRegenerate(); });
 selMaterial.addEventListener('change', () => { params.material = selMaterial.value; scheduleRegenerate(); });
+selNorm.addEventListener('change', () => { params.normMode = selNorm.value; scheduleRegenerate(); });
+
+const rngWet = document.getElementById('rng-wet');
+const valWet = document.getElementById('val-wet');
+rngWet.addEventListener('input', () => {
+  wetAmount = Number(rngWet.value);
+  valWet.textContent = `${Math.round(wetAmount * 100)}%`;
+  updateRoutingGains();
+});
 
 const rangeBindings = [
   ['rng-x', 'val-x', 'dimX', (v) => v.toFixed(1)],
@@ -149,6 +210,6 @@ for (const [id, valId, key, fmt] of rangeBindings) {
   });
 }
 
-window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs));
+window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
 regenerateIR();
-console.info(`[${APP_SLUG}] standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.2 standalone pronto.`);

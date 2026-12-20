@@ -8,23 +8,35 @@ class SayrBodyProcessor extends AudioWorkletProcessor {
     this.pluckDelay = new Float32Array(256);
     this.pluckPtr = 0;
     this.pluckLen = 192;
+    this.loopActive = false;
+    this.loopTimer = 0;
+    this.loopStep = 0;
     this.port.onmessage = (ev) => this.handleMessage(ev.data);
+  }
+
+  triggerPluck(freqHz) {
+    this.mode = 'pluck';
+    this.pluckLen = Math.min(250, Math.max(48, Math.floor(sampleRate / freqHz)));
+    for (let i = 0; i < this.pluckLen; i++) this.pluckDelay[i] = Math.random() * 2 - 1;
+    this.pluckPtr = 0;
+    this.total = Math.floor(sampleRate * 0.55);
+    this.remaining = this.total;
   }
 
   handleMessage(msg) {
     if (!msg) return;
     if (msg.type === 'ping') { this.port.postMessage({ type: 'pong', sampleRate }); return; }
+    if (msg.type === 'setLoop') {
+      this.loopActive = Boolean(msg.active);
+      this.loopTimer = 0;
+      return;
+    }
     if (msg.type === 'trigger') {
       this.mode = msg.exciter || 'dirac';
       if (this.mode === 'dirac') this.total = 1;
       else if (this.mode === 'plectrum') this.total = Math.floor(sampleRate * 0.012);
       else if (this.mode === 'pink') this.total = Math.floor(sampleRate * 0.08);
-      else {
-        this.pluckLen = Math.min(250, Math.max(48, Math.floor(sampleRate / 220)));
-        for (let i = 0; i < this.pluckLen; i++) this.pluckDelay[i] = Math.random() * 2 - 1;
-        this.pluckPtr = 0;
-        this.total = Math.floor(sampleRate * 0.65);
-      }
+      else { this.triggerPluck(220); return; }
       this.remaining = this.total;
     }
   }
@@ -37,8 +49,19 @@ class SayrBodyProcessor extends AudioWorkletProcessor {
     const outR = output[1] || outL;
     const inL = input?.[0];
     const inR = input?.[1] || inL;
+    const loopFreqs = [196, 246.94, 293.66, 220];
+    const loopInterval = Math.floor(sampleRate * 0.65);
 
     for (let i = 0; i < outL.length; i++) {
+      if (this.loopActive) {
+        if (this.loopTimer <= 0) {
+          this.triggerPluck(loopFreqs[this.loopStep % loopFreqs.length]);
+          this.loopStep += 1;
+          this.loopTimer = loopInterval;
+        }
+        this.loopTimer -= 1;
+      }
+
       let exc = 0;
       if (this.remaining > 0) {
         const progress = 1 - this.remaining / this.total;

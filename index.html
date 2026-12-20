@@ -21,7 +21,7 @@
   </header>
 
   <main class="stage">
-    <canvas id="primary-canvas" aria-label="Geometria acústica e forma de onda do Impulse Response"></canvas>
+    <canvas id="primary-canvas" aria-label="Geometria acústica e análise do Impulse Response"></canvas>
 
     <section id="controls-panel" class="controls-panel" aria-label="Parâmetros do Corpo Acústico">
       <div class="toolbar-row">
@@ -37,14 +37,20 @@
           <option value="brass">Latão</option>
           <option value="stone">Pedra</option>
         </select>
+        <select id="sel-norm" aria-label="Modo de normalização">
+          <option value="peak">Norm: Pico</option>
+          <option value="rms">Norm: RMS</option>
+        </select>
         <select id="sel-bitdepth" aria-label="Formato WAV">
-          <option value="24">WAV 24-bit PCM</option>
+          <option value="24">WAV 24-bit</option>
           <option value="32">WAV 32-bit Float</option>
         </select>
         <button id="btn-audition-dirac" type="button">Impulso</button>
-        <button id="btn-audition-plectrum" type="button">Palheta</button>
-        <button id="btn-audition-pluck" type="button">Corda Seca</button>
-        <button id="btn-mic" type="button">Microfone</button>
+        <button id="btn-audition-pluck" type="button">Corda</button>
+        <button id="btn-loop" type="button" aria-pressed="false">Loop Seco</button>
+        <button id="btn-bypass" type="button" aria-pressed="false">Bypass A/B</button>
+        <button id="btn-view-mode" type="button">Vista: Onda</button>
+        <button id="btn-mic" type="button">Mic</button>
       </div>
 
       <div class="controls-grid">
@@ -54,6 +60,7 @@
         <label class="ctrl"><span>Amortecimento: <strong id="val-damp">35%</strong></span><input id="rng-damp" type="range" min="0.05" max="0.95" step="0.01" value="0.35" /></label>
         <label class="ctrl"><span>Brilho: <strong id="val-bright">65%</strong></span><input id="rng-bright" type="range" min="0.1" max="1.0" step="0.01" value="0.65" /></label>
         <label class="ctrl"><span>Modal ↔ FDN: <strong id="val-mix">50%</strong></span><input id="rng-mix" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
+        <label class="ctrl"><span>Dry ↔ Wet: <strong id="val-wet">80%</strong></span><input id="rng-wet" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
         <label class="ctrl"><span>Duração IR: <strong id="val-dur">1.6s</strong></span><input id="rng-dur" type="range" min="0.2" max="6.0" step="0.1" value="1.6" /></label>
       </div>
     </section>
