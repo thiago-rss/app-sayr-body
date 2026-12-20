@@ -1,5 +1,6 @@
 import { encodeWavFromAudioBuffer, triggerBlobDownload } from './core/wav-encoder.js';
 import { renderBodyIRBuffer } from './dsp/body-ir-engine.js';
+import { BODY_DEMO_PRESETS } from './dsp/body-demo-presets.js';
 import { BodyCanvasView } from './ui/body-canvas.js';
 
 const APP_SLUG = 'sayr-body';
@@ -22,6 +23,9 @@ const params = {
   brightness: 0.65,
   mix: 0.5,
   durationSec: 1.6,
+  predelayMs: 0,
+  stereoWidth: 0.85,
+  tiltDb: 0,
   normalize: true,
   normMode: 'peak'
 };
@@ -33,6 +37,7 @@ let dryGain = null;
 let wetGain = null;
 let micStream = null;
 let micSource = null;
+let userBufferSource = null;
 let currentIR = null;
 let currentFreqs = [];
 let currentSpectral = null;
@@ -49,10 +54,12 @@ const btnMic = document.getElementById('btn-mic');
 const btnLoop = document.getElementById('btn-loop');
 const btnBypass = document.getElementById('btn-bypass');
 const btnViewMode = document.getElementById('btn-view-mode');
+const selDemoPreset = document.getElementById('sel-demo-preset');
 const selGeometry = document.getElementById('sel-geometry');
 const selMaterial = document.getElementById('sel-material');
 const selNorm = document.getElementById('sel-norm');
 const selBitDepth = document.getElementById('sel-bitdepth');
+const inpDryAudio = document.getElementById('inp-dry-audio');
 
 function setStatus(t) { if (elStatus) elStatus.textContent = t; }
 
@@ -94,13 +101,13 @@ async function ensureAudio() {
 async function regenerateIR() {
   setStatus('Sintetizando IR...');
   const sr = audioCtx ? audioCtx.sampleRate : 48000;
-  const { audioBuffer, freqs, spectralDecay } = await renderBodyIRBuffer(params, sr);
+  const { audioBuffer, freqs, spectralDecay, rt60Bands } = await renderBodyIRBuffer(params, sr);
   currentIR = audioBuffer;
   currentFreqs = freqs;
   currentSpectral = spectralDecay;
   if (convolverNode) convolverNode.buffer = currentIR;
   canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
-  setStatus(`IR ${params.durationSec.toFixed(1)}s (${params.normMode.toUpperCase()})`);
+  setStatus(`RT60 ${rt60Bands.mid.toFixed(2)}s (${params.normMode.toUpperCase()})`);
 }
 
 function scheduleRegenerate() {
@@ -114,6 +121,64 @@ async function triggerExciter(exciter) {
   if (!currentIR) await regenerateIR();
   workletNode.port.postMessage({ type: 'trigger', exciter });
 }
+
+const rangeBindings = [
+  ['rng-x', 'val-x', 'dimX', (v) => v.toFixed(1)],
+  ['rng-y', 'val-y', 'dimY', (v) => v.toFixed(1)],
+  ['rng-z', 'val-z', 'dimZ', (v) => v.toFixed(1)],
+  ['rng-damp', 'val-damp', 'damping', (v) => `${Math.round(v * 100)}%`],
+  ['rng-bright', 'val-bright', 'brightness', (v) => `${Math.round(v * 100)}%`],
+  ['rng-mix', 'val-mix', 'mix', (v) => `${Math.round(v * 100)}%`],
+  ['rng-dur', 'val-dur', 'durationSec', (v) => `${v.toFixed(1)}s`],
+  ['rng-predelay', 'val-predelay', 'predelayMs', (v) => `${Math.round(v)} ms`],
+  ['rng-width', 'val-width', 'stereoWidth', (v) => `${Math.round(v * 100)}%`],
+  ['rng-tilt', 'val-tilt', 'tiltDb', (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} dB`]
+];
+
+function syncUIFromParams() {
+  selGeometry.value = params.geometry;
+  selMaterial.value = params.material;
+  selNorm.value = params.normMode;
+  for (const [id, valId, key, fmt] of rangeBindings) {
+    document.getElementById(id).value = String(params[key]);
+    document.getElementById(valId).textContent = fmt(params[key]);
+  }
+}
+
+async function applyDemoPreset(presetId) {
+  const preset = BODY_DEMO_PRESETS[presetId];
+  if (!preset) return;
+  Object.assign(params, {
+    geometry: preset.geometry,
+    material: preset.material,
+    dimX: preset.dimX,
+    dimY: preset.dimY,
+    dimZ: preset.dimZ,
+    damping: preset.damping,
+    brightness: preset.brightness,
+    mix: preset.mix,
+    durationSec: preset.durationSec,
+    predelayMs: preset.predelayMs,
+    stereoWidth: preset.stereoWidth,
+    tiltDb: preset.tiltDb,
+    normMode: preset.normMode
+  });
+  syncUIFromParams();
+  await ensureAudio();
+  await regenerateIR();
+  if (!loopOn) {
+    loopOn = true;
+    btnLoop.classList.add('is-active');
+    btnLoop.setAttribute('aria-pressed', 'true');
+    workletNode.port.postMessage({ type: 'setLoop', active: true });
+  } else {
+    workletNode.port.postMessage({ type: 'trigger', exciter: 'pluck' });
+  }
+}
+
+selDemoPreset.addEventListener('change', () => {
+  if (selDemoPreset.value) applyDemoPreset(selDemoPreset.value);
+});
 
 btnAudio.addEventListener('click', async () => {
   if (!audioCtx || audioCtx.state !== 'running') await ensureAudio();
@@ -144,6 +209,31 @@ btnViewMode.addEventListener('click', () => {
   canvasView.viewMode = canvasView.viewMode === 'waveform' ? 'spectrum' : 'waveform';
   btnViewMode.textContent = canvasView.viewMode === 'waveform' ? 'Vista: Onda' : 'Vista: Espectro';
   canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
+});
+
+inpDryAudio.addEventListener('change', async () => {
+  const file = inpDryAudio.files?.[0];
+  if (!file) return;
+  try {
+    await ensureAudio();
+    if (!currentIR) await regenerateIR();
+    const decoded = await audioCtx.decodeAudioData(await file.arrayBuffer());
+    if (userBufferSource) {
+      try { userBufferSource.stop(); } catch { /* ignore */ }
+      userBufferSource.disconnect();
+    }
+    userBufferSource = audioCtx.createBufferSource();
+    userBufferSource.buffer = decoded;
+    userBufferSource.loop = true;
+    userBufferSource.connect(dryGain);
+    userBufferSource.connect(convolverNode);
+    userBufferSource.start(0);
+    setStatus(`Convolvendo: ${file.name}`);
+  } catch {
+    setStatus('Áudio inválido');
+  } finally {
+    inpDryAudio.value = '';
+  }
 });
 
 btnMic.addEventListener('click', async () => {
@@ -189,16 +279,6 @@ rngWet.addEventListener('input', () => {
   updateRoutingGains();
 });
 
-const rangeBindings = [
-  ['rng-x', 'val-x', 'dimX', (v) => v.toFixed(1)],
-  ['rng-y', 'val-y', 'dimY', (v) => v.toFixed(1)],
-  ['rng-z', 'val-z', 'dimZ', (v) => v.toFixed(1)],
-  ['rng-damp', 'val-damp', 'damping', (v) => `${Math.round(v * 100)}%`],
-  ['rng-bright', 'val-bright', 'brightness', (v) => `${Math.round(v * 100)}%`],
-  ['rng-mix', 'val-mix', 'mix', (v) => `${Math.round(v * 100)}%`],
-  ['rng-dur', 'val-dur', 'durationSec', (v) => `${v.toFixed(1)}s`]
-];
-
 for (const [id, valId, key, fmt] of rangeBindings) {
   const input = document.getElementById(id);
   const label = document.getElementById(valId);
@@ -212,4 +292,4 @@ for (const [id, valId, key, fmt] of rangeBindings) {
 
 window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
 regenerateIR();
-console.info(`[${APP_SLUG}] v0.2 standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.3.0-beta standalone pronto.`);

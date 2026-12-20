@@ -1,13 +1,15 @@
 const CACHE_PREFIX = 'sayr-body-';
-const CACHE_NAME = 'sayr-body-v1';
+const CACHE_NAME = 'sayr-body-v2';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './assets/icon.svg',
   './src/main.js',
   './src/styles.css',
   './src/core/wav-encoder.js',
   './src/dsp/body-ir-engine.js',
+  './src/dsp/body-demo-presets.js',
   './src/dsp/sayr-body-processor.js',
   './src/ui/body-canvas.js'
 ];

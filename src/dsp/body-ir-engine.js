@@ -1,8 +1,8 @@
 /**
- * body-ir-engine.js (v0.2) — Sintetizador híbrido de Impulse Response (IR):
+ * body-ir-engine.js (v0.3) — Sintetizador híbrido de Impulse Response (IR):
  *   1. Banco Modal (16 ressonadores biquad bandpass em paralelo por geometria e material)
  *   2. Difusor Allpass de 4 estágios em série na entrada da FDN de 8 canais (Householder)
- *   3. Normalização selecionável (Pico ou RMS) + análise de decaimento espectral em 3 bandas
+ *   3. Predelay (0–80 ms), Stereo Width (M/S), Tilt EQ (-6..+6 dB), Peak/RMS e estimativa RT60
  */
 
 const SPEED_OF_SOUND = 343;
@@ -72,9 +72,6 @@ export function computeModalFrequencies(params) {
   return modes.map((f) => Math.max(45, Math.min(14000, f)));
 }
 
-/**
- * Calcula curva de decaimento espectral em 3 bandas (graves, médios, agudos) em 24 fatias temporais.
- */
 export function computeSpectralDecayBands(monoData, sampleRate = 48000, slices = 24) {
   const n = monoData.length;
   const low = new Float32Array(slices);
@@ -116,6 +113,25 @@ export function computeSpectralDecayBands(monoData, sampleRate = 48000, slices =
   return { low, mid, high };
 }
 
+export function estimateBandRT60(spectralDecay, durationSec) {
+  const estimate = (arr) => {
+    const startVal = Math.max(1e-5, arr[0] || arr[1] || 1);
+    const target = startVal * 0.1; // -20 dB point (T20 -> RT60 = 3 * T20)
+    for (let i = 1; i < arr.length; i++) {
+      if (arr[i] <= target) {
+        const t20 = (i / arr.length) * durationSec;
+        return Math.min(durationSec * 1.5, Math.max(0.08, t20 * 3));
+      }
+    }
+    return durationSec;
+  };
+  return {
+    low: estimate(spectralDecay.low),
+    mid: estimate(spectralDecay.mid),
+    high: estimate(spectralDecay.high)
+  };
+}
+
 export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
   const {
     geometry = 'cavity',
@@ -127,12 +143,16 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     brightness = 0.65,
     mix = 0.5,
     durationSec = 1.6,
+    predelayMs = 0,
+    stereoWidth = 0.85,
+    tiltDb = 0,
     normalize = true,
-    normMode = 'peak' // 'peak' | 'rms'
+    normMode = 'peak'
   } = params;
 
   const mat = MATERIAL_PROFILES[material] || MATERIAL_PROFILES.wood;
   const dur = Math.max(0.2, Math.min(6.0, durationSec));
+  const predelayFrames = Math.max(0, Math.min(Math.floor(sampleRate * 0.08), Math.floor((predelayMs / 1000) * sampleRate)));
   const numFrames = Math.floor(dur * sampleRate);
   const outL = new Float32Array(numFrames);
   const outR = new Float32Array(numFrames);
@@ -170,7 +190,6 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
   }
 
   if (fdnGain > 0.001) {
-    // 4 estágios Allpass em série para difusão de reflexões iniciais
     const apBufs = ALLPASS_DELAYS.map((d) => new Float32Array(d));
     const apPtrs = new Int32Array(ALLPASS_DELAYS.length);
     const apG = 0.62;
@@ -228,6 +247,39 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     }
   }
 
+  // Pós-processamento: Tilt EQ (pivot 1 kHz) + Stereo Width (M/S)
+  if (Math.abs(tiltDb) > 0.05) {
+    const clampedTilt = Math.max(-6, Math.min(6, tiltDb));
+    const hiGain = Math.pow(10, clampedTilt / 40);
+    const loGain = Math.pow(10, -clampedTilt / 40);
+    const lpA = 1 - Math.exp((-2 * Math.PI * 1000) / sampleRate);
+    let sL = 0, sR = 0;
+    for (let i = 0; i < numFrames; i++) {
+      sL += lpA * (outL[i] - sL);
+      sR += lpA * (outR[i] - sR);
+      outL[i] = sL * loGain + (outL[i] - sL) * hiGain;
+      outR[i] = sR * loGain + (outR[i] - sR) * hiGain;
+    }
+  }
+
+  const width = Math.max(0, Math.min(1.5, stereoWidth));
+  for (let i = 0; i < numFrames; i++) {
+    const mid = 0.5 * (outL[i] + outR[i]);
+    const side = 0.5 * (outL[i] - outR[i]) * width;
+    outL[i] = mid + side;
+    outR[i] = mid - side;
+  }
+
+  // Aplicar Predelay preservando comprimento total
+  if (predelayFrames > 0 && predelayFrames < numFrames) {
+    for (let i = numFrames - 1; i >= predelayFrames; i--) {
+      outL[i] = outL[i - predelayFrames];
+      outR[i] = outR[i - predelayFrames];
+    }
+    outL.fill(0, 0, predelayFrames);
+    outR.fill(0, 0, predelayFrames);
+  }
+
   let peak = 0;
   let sqSum = 0;
   for (const ch of [outL, outR]) {
@@ -258,7 +310,8 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
   }
 
   const spectralDecay = computeSpectralDecayBands(outL, sampleRate, 24);
-  return { left: outL, right: outR, sampleRate, freqs, spectralDecay };
+  const rt60Bands = estimateBandRT60(spectralDecay, dur);
+  return { left: outL, right: outR, sampleRate, freqs, spectralDecay, rt60Bands };
 }
 
 export async function renderBodyIRBuffer(params, sampleRate = 48000) {
@@ -276,6 +329,7 @@ export async function renderBodyIRBuffer(params, sampleRate = 48000) {
   return {
     audioBuffer: await offline.startRendering(),
     freqs: res.freqs,
-    spectralDecay: res.spectralDecay
+    spectralDecay: res.spectralDecay,
+    rt60Bands: res.rt60Bands
   };
 }

@@ -25,6 +25,13 @@
 
     <section id="controls-panel" class="controls-panel" aria-label="Parâmetros do Corpo Acústico">
       <div class="toolbar-row">
+        <select id="sel-demo-preset" aria-label="Presets de demonstração">
+          <option value="">Presets Demo (Áudio Pronto)…</option>
+          <option value="wood-box">Demo: Caixa de Madeira (Corpo Acústico)</option>
+          <option value="glass-halo">Demo: Câmara de Vidro &amp; Halo</option>
+          <option value="brass-cathedral">Demo: Catedral de Latão (Longa)</option>
+          <option value="percussive-membrane">Demo: Membrana Percussiva Seca</option>
+        </select>
         <select id="sel-geometry" aria-label="Geometria acústica">
           <option value="cavity">Cavidade 3D</option>
           <option value="plate">Placa Retangular</option>
@@ -50,6 +57,10 @@
         <button id="btn-loop" type="button" aria-pressed="false">Loop Seco</button>
         <button id="btn-bypass" type="button" aria-pressed="false">Bypass A/B</button>
         <button id="btn-view-mode" type="button">Vista: Onda</button>
+        <label class="file-btn">
+          Áudio Seco (.wav/.mp3)
+          <input id="inp-dry-audio" type="file" accept="audio/*,.wav,.mp3" hidden />
+        </label>
         <button id="btn-mic" type="button">Mic</button>
       </div>
 
@@ -62,6 +73,9 @@
         <label class="ctrl"><span>Modal ↔ FDN: <strong id="val-mix">50%</strong></span><input id="rng-mix" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
         <label class="ctrl"><span>Dry ↔ Wet: <strong id="val-wet">80%</strong></span><input id="rng-wet" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
         <label class="ctrl"><span>Duração IR: <strong id="val-dur">1.6s</strong></span><input id="rng-dur" type="range" min="0.2" max="6.0" step="0.1" value="1.6" /></label>
+        <label class="ctrl"><span>Predelay: <strong id="val-predelay">0 ms</strong></span><input id="rng-predelay" type="range" min="0" max="80" step="2" value="0" /></label>
+        <label class="ctrl"><span>Stereo Width: <strong id="val-width">85%</strong></span><input id="rng-width" type="range" min="0" max="1.2" step="0.05" value="0.85" /></label>
+        <label class="ctrl"><span>Tilt EQ: <strong id="val-tilt">0.0 dB</strong></span><input id="rng-tilt" type="range" min="-6" max="6" step="0.5" value="0" /></label>
       </div>
     </section>
   </main>
