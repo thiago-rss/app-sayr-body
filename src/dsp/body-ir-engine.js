@@ -1,8 +1,8 @@
 /**
- * body-ir-engine.js (v0.3) — Sintetizador híbrido de Impulse Response (IR):
+ * body-ir-engine.js (v1.0.0) — Sintetizador híbrido de Impulse Response (IR):
  *   1. Banco Modal (16 ressonadores biquad bandpass em paralelo por geometria e material)
  *   2. Difusor Allpass de 4 estágios em série na entrada da FDN de 8 canais (Householder)
- *   3. Predelay (0–80 ms), Stereo Width (M/S), Tilt EQ (-6..+6 dB), Peak/RMS e estimativa RT60
+ *   3. Predelay (0–80 ms), Stereo Width (M/S), Tilt EQ (-6..+6 dB), RMS calibrado e RT60
  */
 
 const SPEED_OF_SOUND = 343;
@@ -21,10 +21,11 @@ const BESSEL_RATIOS = [
 ];
 
 export const MATERIAL_PROFILES = {
-  wood: { label: 'Madeira', qScale: 28, hfAbsorb: 0.42, baseDecay: 0.65, brightness: 0.55 },
-  glass: { label: 'Vidro', qScale: 78, hfAbsorb: 0.14, baseDecay: 0.92, brightness: 0.88 },
-  brass: { label: 'Latão', qScale: 64, hfAbsorb: 0.22, baseDecay: 0.88, brightness: 0.82 },
-  stone: { label: 'Pedra', qScale: 42, hfAbsorb: 0.28, baseDecay: 0.84, brightness: 0.68 }
+  wood: { label: 'Madeira (Cedro)', qScale: 24, hfAbsorb: 0.56, baseDecay: 0.58, brightness: 0.45, modeTilt: -0.35 },
+  glass: { label: 'Vidro Cristal', qScale: 84, hfAbsorb: 0.08, baseDecay: 0.94, brightness: 0.94, modeTilt: 0.55 },
+  brass: { label: 'Latão Metálico', qScale: 68, hfAbsorb: 0.16, baseDecay: 0.89, brightness: 0.86, modeTilt: 0.35 },
+  stone: { label: 'Pedra (Câmara)', qScale: 34, hfAbsorb: 0.32, baseDecay: 0.88, brightness: 0.62, modeTilt: -0.15 },
+  ceramic: { label: 'Cerâmica (Vaso)', qScale: 52, hfAbsorb: 0.38, baseDecay: 0.68, brightness: 0.58, modeTilt: 0.12 }
 };
 
 function nearestPrime(target) {
@@ -38,30 +39,31 @@ function nearestPrime(target) {
 }
 
 export function computeModalFrequencies(params) {
-  const { geometry = 'cavity', dimX = 1.2, dimY = 0.8, dimZ = 0.5 } = params;
+  const { geometry = 'cavity', dimX = 1.2, dimY = 0.8, dimZ = 0.5, material = 'wood' } = params;
   const x = Math.max(0.15, dimX);
   const y = Math.max(0.15, dimY);
   const z = Math.max(0.15, dimZ);
   const modes = [];
+  const matShift = material === 'glass' ? 1.65 : material === 'brass' ? 1.38 : material === 'ceramic' ? 1.18 : material === 'stone' ? 0.84 : 1.0;
 
   if (geometry === 'membrane') {
-    const f0 = Math.max(55, Math.min(420, 180 / Math.max(x, y)));
+    const f0 = Math.max(55, Math.min(420, (175 / Math.max(x, y)) * matShift));
     for (let i = 0; i < 16; i++) modes.push(f0 * BESSEL_RATIOS[i]);
   } else if (geometry === 'plate') {
-    const f0 = Math.max(65, Math.min(480, 140 / (x * y)));
+    const f0 = Math.max(65, Math.min(520, (145 / (x * y)) * matShift));
     for (let m = 1; m <= 4; m++) {
       for (let n = 1; n <= 4; n++) modes.push(f0 * ((m / x) ** 2 + (n / y) ** 2) * 0.45);
     }
   } else if (geometry === 'tube') {
-    const f0 = Math.max(55, Math.min(360, SPEED_OF_SOUND / (2 * x)));
-    for (let k = 1; k <= 16; k++) modes.push(f0 * k * (1 + 0.004 * k * k));
+    const f0 = Math.max(55, Math.min(380, (SPEED_OF_SOUND / (2 * x)) * matShift));
+    for (let k = 1; k <= 16; k++) modes.push(f0 * k * (1 + 0.0045 * k * k));
   } else {
     const raw = [];
     for (let l = 0; l <= 3; l++) {
       for (let m = 0; m <= 3; m++) {
         for (let n = 0; n <= 2; n++) {
           if (l === 0 && m === 0 && n === 0) continue;
-          raw.push((SPEED_OF_SOUND / 2) * Math.sqrt((l / x) ** 2 + (m / y) ** 2 + (n / z) ** 2));
+          raw.push((SPEED_OF_SOUND / 2) * Math.sqrt((l / x) ** 2 + (m / y) ** 2 + (n / z) ** 2) * matShift);
         }
       }
     }
@@ -69,7 +71,7 @@ export function computeModalFrequencies(params) {
     for (let i = 0; i < 16; i++) modes.push(raw[i] || 220 * (i + 1));
   }
 
-  return modes.map((f) => Math.max(45, Math.min(14000, f)));
+  return modes.map((f) => Math.max(48, Math.min(13500, f)));
 }
 
 export function computeSpectralDecayBands(monoData, sampleRate = 48000, slices = 24) {
@@ -116,7 +118,7 @@ export function computeSpectralDecayBands(monoData, sampleRate = 48000, slices =
 export function estimateBandRT60(spectralDecay, durationSec) {
   const estimate = (arr) => {
     const startVal = Math.max(1e-5, arr[0] || arr[1] || 1);
-    const target = startVal * 0.1; // -20 dB point (T20 -> RT60 = 3 * T20)
+    const target = startVal * 0.1;
     for (let i = 1; i < arr.length; i++) {
       if (arr[i] <= target) {
         const t20 = (i / arr.length) * durationSec;
@@ -150,7 +152,7 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     reverseIr = false,
     invertPhase = false,
     normalize = true,
-    normMode = 'peak'
+    normMode = 'rms'
   } = params;
 
   const mat = MATERIAL_PROFILES[material] || MATERIAL_PROFILES.wood;
@@ -160,25 +162,26 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
   const outL = new Float32Array(numFrames);
   const outR = new Float32Array(numFrames);
 
-  const freqs = computeModalFrequencies({ geometry, dimX, dimY, dimZ });
-  const modalGain = 1 - mix;
+  const freqs = computeModalFrequencies({ geometry, dimX, dimY, dimZ, material });
+  const modalGain = 1 - mix * 0.78;
   const fdnGain = mix;
 
   if (modalGain > 0.001) {
     const twoPi = 2 * Math.PI;
     for (let m = 0; m < freqs.length; m++) {
       const f = freqs[m];
-      if (f >= sampleRate * 0.45) continue;
+      if (f >= sampleRate * 0.44) continue;
       const w0 = (twoPi * f) / sampleRate;
-      const q = Math.max(8, mat.qScale * (1.25 - damping * 0.85) / (1 + m * 0.08));
+      const q = Math.max(8, mat.qScale * (1.3 - damping * 0.85) / (1 + m * 0.06));
       const alpha = Math.sin(w0) / (2 * q);
       const a0 = 1 + alpha;
       const a1 = (-2 * Math.cos(w0)) / a0;
       const a2 = (1 - alpha) / a0;
-      const nb0 = alpha / a0;
-      const modeAmp = (1 / (1 + m * 0.16)) * (0.45 + brightness * 0.85) * (modalGain * 1.85);
-      const panL = m % 2 === 0 ? 0.82 : 0.55;
-      const panR = m % 2 === 0 ? 0.55 : 0.82;
+      const nb0 = (q * alpha) / a0;
+      const spectralSlope = Math.pow((m + 1) / freqs.length, -(mat.modeTilt || 0));
+      const modeAmp = (1 / (1 + m * 0.14)) * (0.4 + brightness * 0.9) * spectralSlope * modalGain * 0.45;
+      const panL = m % 2 === 0 ? 0.85 : 0.48;
+      const panR = m % 2 === 0 ? 0.48 : 0.85;
 
       let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
       for (let i = 0; i < numFrames; i++) {
@@ -213,7 +216,7 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     const rt60 = Math.max(0.18, dur * (1.05 - damping * 0.55) * mat.baseDecay);
     const avgDelaySec = (delays.reduce((a, b) => a + b, 0) / N) / sampleRate;
     const fbGain = Math.min(0.975, Math.pow(10, (-3 * avgDelaySec) / rt60));
-    const lpCoeff = Math.max(0.08, Math.min(0.95, brightness * (1 - mat.hfAbsorb * 0.55)));
+    const lpCoeff = Math.max(0.06, Math.min(0.96, brightness * (1 - mat.hfAbsorb * 0.72)));
     const readBuf = new Float32Array(N);
 
     for (let i = 0; i < numFrames; i++) {
@@ -251,7 +254,8 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     }
   }
 
-  // Pós-processamento: Low-Cut (High-Pass 1ª ordem) + Tilt EQ (pivot 1 kHz) + Stereo Width (M/S)
+  // Material spectral signature shaping (ensures unmistakable acoustic contrast)
+  const matTiltDb = (mat.modeTilt || 0) * 7.5 + tiltDb;
   if (lowCutHz > 22) {
     const fc = Math.max(20, Math.min(400, lowCutHz));
     const rc = 1 / (2 * Math.PI * fc);
@@ -266,11 +270,11 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
       outL[i] = pyL; outR[i] = pyR;
     }
   }
-  if (Math.abs(tiltDb) > 0.05) {
-    const clampedTilt = Math.max(-6, Math.min(6, tiltDb));
-    const hiGain = Math.pow(10, clampedTilt / 40);
-    const loGain = Math.pow(10, -clampedTilt / 40);
-    const lpA = 1 - Math.exp((-2 * Math.PI * 1000) / sampleRate);
+  if (Math.abs(matTiltDb) > 0.05) {
+    const clampedTilt = Math.max(-10, Math.min(10, matTiltDb));
+    const hiGain = Math.pow(10, clampedTilt / 28);
+    const loGain = Math.pow(10, -clampedTilt / 28);
+    const lpA = 1 - Math.exp((-2 * Math.PI * 1100) / sampleRate);
     let sL = 0, sR = 0;
     for (let i = 0; i < numFrames; i++) {
       sL += lpA * (outL[i] - sL);
@@ -296,7 +300,6 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     for (let i = 0; i < numFrames; i++) { outL[i] = -outL[i]; outR[i] = -outR[i]; }
   }
 
-  // Aplicar Predelay preservando comprimento total
   if (predelayFrames > 0 && predelayFrames < numFrames) {
     for (let i = numFrames - 1; i >= predelayFrames; i--) {
       outL[i] = outL[i - predelayFrames];
@@ -306,13 +309,14 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     outR.fill(0, 0, predelayFrames);
   }
 
-  const smoothAttack = Math.min(numFrames, Math.floor(sampleRate * 0.0015));
+  const smoothAttack = Math.min(numFrames, Math.floor(sampleRate * 0.0012));
   for (let i = 0; i < smoothAttack; i++) {
     const w = 0.25 + 0.75 * (i / Math.max(1, smoothAttack));
     outL[i] *= w;
     outR[i] *= w;
   }
 
+  // Remove DC offset and measure peak & energy
   let peak = 0;
   let sqSum = 0;
   for (const ch of [outL, outR]) {
@@ -330,11 +334,13 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     }
   }
 
+  // Calibrated unity-energy normalization (so ConvolverNode.normalize = false sounds loud & rich!)
   if (normalize && peak > 1e-9) {
-    let g = 0.92 / peak;
+    const totalEnergy = Math.sqrt(Math.max(1e-9, sqSum * 0.5));
+    let g = 0.88 / peak;
     if (normMode === 'rms') {
-      const rms = Math.sqrt(sqSum / Math.max(1, numFrames * 2));
-      g = Math.min(0.95 / peak, 0.16 / Math.max(1e-6, rms));
+      // Target unity convolution gain (~1.15) capped safely below clipping
+      g = Math.min(0.92 / peak, 1.15 / Math.max(1e-4, totalEnergy));
     }
     for (let i = 0; i < numFrames; i++) {
       outL[i] *= g;
@@ -347,22 +353,26 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
   return { left: outL, right: outR, sampleRate, freqs, spectralDecay, rt60Bands };
 }
 
-export async function renderBodyIRBuffer(params, sampleRate = 48000) {
-  const res = synthesizeBodyIRChannels(params, sampleRate);
-  const offline = new OfflineAudioContext(2, res.left.length, sampleRate);
-  const buf = offline.createBuffer(2, res.left.length, sampleRate);
-  buf.copyToChannel(res.left, 0);
-  buf.copyToChannel(res.right, 1);
-
-  const src = offline.createBufferSource();
-  src.buffer = buf;
-  src.connect(offline.destination);
-  src.start(0);
-
-  return {
-    audioBuffer: await offline.startRendering(),
-    freqs: res.freqs,
-    spectralDecay: res.spectralDecay,
-    rt60Bands: res.rt60Bands
-  };
+/**
+ * Computes 3-band energy (dB) of a mono signal for deterministic DSP regression testing.
+ */
+export function measureBandEnergyDb(signal, sampleRate = 48000) {
+  const lpLow = 1 - Math.exp((-2 * Math.PI * 350) / sampleRate);
+  const lpMid = 1 - Math.exp((-2 * Math.PI * 2400) / sampleRate);
+  let sL = 0, sM = 0;
+  let eLow = 0, eMid = 0, eHigh = 0;
+  for (let i = 0; i < signal.length; i++) {
+    const x = signal[i];
+    sL += lpLow * (x - sL);
+    sM += lpMid * (x - sM);
+    const bL = sL;
+    const bM = sM - sL;
+    const bH = x - sM;
+    eLow += bL * bL;
+    eMid += bM * bM;
+    eHigh += bH * bH;
+  }
+  const n = Math.max(1, signal.length);
+  const toDb = (e) => 10 * Math.log10(Math.max(1e-12, e / n));
+  return { lowDb: toDb(eLow), midDb: toDb(eMid), highDb: toDb(eHigh) };
 }

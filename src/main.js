@@ -1,6 +1,6 @@
 import { initSayrShell } from './ui/sayr-shell.js';
 import { encodeWavArrayBufferFromChannels, triggerBlobDownload } from './core/wav-encoder.js';
-import { synthesizeBodyIRChannels } from './dsp/body-ir-engine.js';
+import { synthesizeBodyIRChannels, computeModalFrequencies, MATERIAL_PROFILES } from './dsp/body-ir-engine.js';
 import { BODY_DEMO_PRESETS } from './dsp/body-demo-presets.js';
 import { BodyCanvasView } from './ui/body-canvas.js';
 
@@ -16,6 +16,8 @@ if ('serviceWorker' in navigator) {
   });
 }
 
+const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sayr-sync-v1') : null;
+
 const params = {
   geometry: 'cavity',
   material: 'wood',
@@ -24,7 +26,8 @@ const params = {
   dimZ: 0.5,
   damping: 0.35,
   brightness: 0.65,
-  mix: 0.5,
+  mix: 0.45,
+  resonance: 1.0,
   durationSec: 1.6,
   predelayMs: 0,
   stereoWidth: 0.85,
@@ -33,15 +36,25 @@ const params = {
   reverseIr: false,
   invertPhase: false,
   normalize: true,
-  normMode: 'peak'
+  normMode: 'rms'
 };
 
 let audioCtx = null;
 let workletNode = null;
-let convolverNode = null;
+let convA = null;
+let convB = null;
+let convGainA = null;
+let convGainB = null;
+let activeConv = 'A';
+let modalGainNode = null;
+let convBusGain = null;
 let dryGain = null;
 let wetGain = null;
 let masterGain = null;
+let dryAnalyser = null;
+let wetAnalyser = null;
+let dryBins = null;
+let wetBins = null;
 let trimDb = 0;
 let micStream = null;
 let micSource = null;
@@ -51,9 +64,10 @@ let currentIRData = null;
 let currentFreqs = [];
 let currentSpectral = null;
 let regenTimer = null;
-let wetAmount = 0.8;
+let wetAmount = 0.85;
 let bypass = false;
 let loopOn = false;
+let animActive = false;
 
 const canvasView = new BodyCanvasView(document.getElementById('primary-canvas'), {
   onStrike: () => { triggerExciter('pluck'); },
@@ -61,10 +75,14 @@ const canvasView = new BodyCanvasView(document.getElementById('primary-canvas'),
     params.dimX = Number(Math.max(0.2, Math.min(4.0, params.dimX + dx)).toFixed(1));
     params.dimY = Number(Math.max(0.2, Math.min(4.0, params.dimY + dy)).toFixed(1));
     syncUIFromParams();
+    pushLiveModalParams();
     scheduleRegenerate();
   }
 });
+
 const elStatus = document.getElementById('status-pill');
+const elVuIn = document.getElementById('vu-in');
+const elVuOut = document.getElementById('vu-out');
 const btnAudio = document.getElementById('btn-audio-toggle');
 const btnExport = document.getElementById('btn-export');
 const btnMic = document.getElementById('btn-mic');
@@ -78,13 +96,13 @@ const btnViewMode = document.getElementById('btn-view-mode');
 const selDemoPreset = document.getElementById('sel-demo-preset');
 const selDrySample = document.getElementById('sel-dry-sample');
 const btnStopSample = document.getElementById('btn-stop-sample');
-const selGeometry = document.getElementById('sel-geometry');
-const selMaterial = document.getElementById('sel-material');
 const selNorm = document.getElementById('sel-norm');
 const selBitDepth = document.getElementById('sel-bitdepth');
 const inpDryAudio = document.getElementById('inp-dry-audio');
 const btnExportPack = document.getElementById('btn-export-pack');
 const inpSayrPack = document.getElementById('inp-sayrpack');
+const geomButtons = Array.from(document.querySelectorAll('#geom-pills button[data-geom]'));
+const matButtons = Array.from(document.querySelectorAll('#mat-pills button[data-mat]'));
 
 function setStatus(t) { if (elStatus) elStatus.textContent = t; }
 
@@ -93,7 +111,7 @@ function saveSessionDebounced() {
   sessionSaveTimer = setTimeout(() => {
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify({ params, wetAmount, trimDb }));
-    } catch { /* ignore storage quota/privacy errors */ }
+    } catch { /* ignore */ }
   }, 250);
 }
 
@@ -102,9 +120,7 @@ function restoreSession() {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return;
     const saved = JSON.parse(raw);
-    if (saved?.params && typeof saved.params === 'object') {
-      Object.assign(params, saved.params);
-    }
+    if (saved?.params && typeof saved.params === 'object') Object.assign(params, saved.params);
     if (typeof saved?.wetAmount === 'number' && Number.isFinite(saved.wetAmount)) {
       wetAmount = Math.max(0, Math.min(1, saved.wetAmount));
       if (rngWet) rngWet.value = String(wetAmount);
@@ -116,31 +132,84 @@ function restoreSession() {
       if (valTrim) valTrim.textContent = `${trimDb >= 0 ? '+' : ''}${trimDb.toFixed(1)} dB`;
     }
     syncUIFromParams();
-  } catch { /* ignore corrupted session */ }
+  } catch { /* ignore */ }
+}
+
+function pushLiveModalParams() {
+  if (!workletNode) return;
+  const freqs = computeModalFrequencies(params);
+  const mat = MATERIAL_PROFILES[params.material] || MATERIAL_PROFILES.wood;
+  workletNode.port.postMessage({
+    type: 'setBody',
+    freqs,
+    qScale: mat.qScale,
+    damping: params.damping,
+    brightness: params.brightness,
+    resonance: params.resonance
+  });
+  updateRoutingGains();
 }
 
 function updateRoutingGains() {
-  if (!dryGain || !wetGain) return;
+  if (!dryGain || !wetGain || !audioCtx) return;
+  const now = audioCtx.currentTime;
   if (bypass) {
-    dryGain.gain.value = 1.0;
-    wetGain.gain.value = 0.0;
+    dryGain.gain.setTargetAtTime(1.0, now, 0.015);
+    wetGain.gain.setTargetAtTime(0.0, now, 0.015);
   } else {
-    dryGain.gain.value = Math.cos(wetAmount * Math.PI * 0.5);
-    wetGain.gain.value = Math.sin(wetAmount * Math.PI * 0.5) * 1.25;
+    const dG = Math.cos(wetAmount * Math.PI * 0.5);
+    const wG = Math.sin(wetAmount * Math.PI * 0.5);
+    dryGain.gain.setTargetAtTime(dG, now, 0.015);
+    wetGain.gain.setTargetAtTime(wG, now, 0.015);
+  }
+  if (modalGainNode && convBusGain) {
+    // Modal bank provides immediate live body sculpting; Convolver provides spatial/FDN body tail
+    const modalShare = (1 - params.mix * 0.55) * 0.92;
+    const convShare = (0.45 + params.mix * 0.85);
+    modalGainNode.gain.setTargetAtTime(modalShare, now, 0.02);
+    convBusGain.gain.setTargetAtTime(convShare, now, 0.02);
   }
 }
 
-function syncIRToConvolver() {
-  if (!audioCtx || !convolverNode) return;
-  if (!currentIRData || currentIRData.sampleRate !== audioCtx.sampleRate) {
-    regenerateIR();
-    return;
+function swapConvolverBuffer(audioBuffer) {
+  if (!audioCtx || !convA || !convB || !convGainA || !convGainB) return;
+  const now = audioCtx.currentTime;
+  const fade = 0.035;
+  if (activeConv === 'A') {
+    convB.buffer = audioBuffer;
+    convGainA.gain.cancelScheduledValues(now);
+    convGainB.gain.cancelScheduledValues(now);
+    convGainA.gain.setValueAtTime(convGainA.gain.value, now);
+    convGainB.gain.setValueAtTime(convGainB.gain.value, now);
+    convGainA.gain.linearRampToValueAtTime(0, now + fade);
+    convGainB.gain.linearRampToValueAtTime(1, now + fade);
+    activeConv = 'B';
+  } else {
+    convA.buffer = audioBuffer;
+    convGainA.gain.cancelScheduledValues(now);
+    convGainB.gain.cancelScheduledValues(now);
+    convGainA.gain.setValueAtTime(convGainA.gain.value, now);
+    convGainB.gain.setValueAtTime(convGainB.gain.value, now);
+    convGainB.gain.linearRampToValueAtTime(0, now + fade);
+    convGainA.gain.linearRampToValueAtTime(1, now + fade);
+    activeConv = 'A';
   }
-  const buf = audioCtx.createBuffer(2, currentIRData.left.length, audioCtx.sampleRate);
-  buf.copyToChannel(currentIRData.left, 0);
-  buf.copyToChannel(currentIRData.right, 1);
-  currentIR = buf;
-  convolverNode.buffer = currentIR;
+}
+
+function startLiveSpectrumLoop() {
+  if (animActive) return;
+  animActive = true;
+  const tick = () => {
+    if (!animActive) return;
+    if (dryAnalyser && wetAnalyser && canvasView.viewMode === 'live') {
+      dryAnalyser.getByteFrequencyData(dryBins);
+      wetAnalyser.getByteFrequencyData(wetBins);
+      canvasView.setLiveSpectrum(dryBins, wetBins);
+      canvasView.draw(params, currentIRData, currentFreqs, currentSpectral);
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 async function ensureAudio() {
@@ -150,23 +219,75 @@ async function ensureAudio() {
       audioCtx = new AudioCtx({ latencyHint: 'interactive' });
       await audioCtx.audioWorklet.addModule('./src/dsp/sayr-body-processor.js');
       workletNode = new AudioWorkletNode(audioCtx, 'sayr-body-processor', {
-        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2]
+        numberOfInputs: 1,
+        numberOfOutputs: 2,
+        outputChannelCount: [2, 2]
       });
-      convolverNode = audioCtx.createConvolver();
-      convolverNode.normalize = true;
+
+      workletNode.port.onmessage = (ev) => {
+        if (ev.data?.type === 'meters') {
+          if (elVuIn) elVuIn.style.width = `${Math.min(100, Math.round(ev.data.inPeak * 125))}%`;
+          if (elVuOut) elVuOut.style.width = `${Math.min(100, Math.round(ev.data.outPeak * 125))}%`;
+        }
+      };
+
+      convA = audioCtx.createConvolver();
+      convB = audioCtx.createConvolver();
+      convA.normalize = false;
+      convB.normalize = false;
+      convGainA = audioCtx.createGain();
+      convGainB = audioCtx.createGain();
+      convGainA.gain.value = 1;
+      convGainB.gain.value = 0;
+
+      convBusGain = audioCtx.createGain();
+      modalGainNode = audioCtx.createGain();
       dryGain = audioCtx.createGain();
       wetGain = audioCtx.createGain();
       masterGain = audioCtx.createGain();
       masterGain.gain.value = Math.pow(10, trimDb / 20);
-      updateRoutingGains();
 
-      workletNode.connect(dryGain);
+      dryAnalyser = audioCtx.createAnalyser();
+      wetAnalyser = audioCtx.createAnalyser();
+      dryAnalyser.fftSize = 512;
+      wetAnalyser.fftSize = 512;
+      dryAnalyser.smoothingTimeConstant = 0.78;
+      wetAnalyser.smoothingTimeConstant = 0.78;
+      dryBins = new Uint8Array(dryAnalyser.frequencyBinCount);
+      wetBins = new Uint8Array(wetAnalyser.frequencyBinCount);
+
+      // Output 0 (Dry + Exciter + External WAV/Mic) -> Dry path + Dual Convolver + Dry Analyser
+      workletNode.connect(dryAnalyser, 0);
+      workletNode.connect(dryGain, 0);
       dryGain.connect(masterGain);
-      workletNode.connect(convolverNode);
-      convolverNode.connect(wetGain);
+
+      workletNode.connect(convA, 0);
+      workletNode.connect(convB, 0);
+      convA.connect(convGainA);
+      convB.connect(convGainB);
+      convGainA.connect(convBusGain);
+      convGainB.connect(convBusGain);
+      convBusGain.connect(wetGain);
+
+      // Output 1 (Live 12-Mode Resonator) -> Wet path
+      workletNode.connect(modalGainNode, 1);
+      modalGainNode.connect(wetGain);
+
       wetGain.connect(masterGain);
+      masterGain.connect(wetAnalyser);
       masterGain.connect(audioCtx.destination);
-      syncIRToConvolver();
+
+      pushLiveModalParams();
+      if (currentIRData && currentIRData.sampleRate === audioCtx.sampleRate) {
+        const buf = audioCtx.createBuffer(2, currentIRData.left.length, audioCtx.sampleRate);
+        buf.copyToChannel(currentIRData.left, 0);
+        buf.copyToChannel(currentIRData.right, 1);
+        currentIR = buf;
+        convA.buffer = buf;
+      } else {
+        await regenerateIR();
+      }
+      startLiveSpectrumLoop();
     }
     if (audioCtx.state !== 'running') await audioCtx.resume();
     btnAudio.textContent = 'Pausar Áudio';
@@ -178,30 +299,32 @@ async function ensureAudio() {
 }
 
 async function regenerateIR() {
-  setStatus('Sintetizando IR...');
   const sr = audioCtx ? audioCtx.sampleRate : 48000;
   const res = synthesizeBodyIRChannels(params, sr);
   currentIRData = { left: res.left, right: res.right, sampleRate: res.sampleRate };
   currentFreqs = res.freqs;
   currentSpectral = res.spectralDecay;
-  if (audioCtx && convolverNode) {
+  if (audioCtx && convA && convB) {
     const buf = audioCtx.createBuffer(2, res.left.length, audioCtx.sampleRate);
     buf.copyToChannel(res.left, 0);
     buf.copyToChannel(res.right, 1);
     currentIR = buf;
-    convolverNode.buffer = currentIR;
+    swapConvolverBuffer(buf);
   } else {
     currentIR = currentIRData;
   }
+  pushLiveModalParams();
   canvasView.draw(params, currentIRData, currentFreqs, currentSpectral);
   saveSessionDebounced();
   setStatus(`RT60 L${res.rt60Bands.low.toFixed(1)} M${res.rt60Bands.mid.toFixed(1)} H${res.rt60Bands.high.toFixed(1)}s`);
+  syncChannel?.postMessage({ source: APP_SLUG, type: 'bodyState', geometry: params.geometry, material: params.material });
 }
 
 function scheduleRegenerate() {
-  canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
+  pushLiveModalParams();
+  canvasView.draw(params, currentIRData, currentFreqs, currentSpectral);
   clearTimeout(regenTimer);
-  regenTimer = setTimeout(() => regenerateIR().catch((err) => console.error(err)), 90);
+  regenTimer = setTimeout(() => regenerateIR().catch((err) => console.error(err)), 80);
 }
 
 async function triggerExciter(exciter) {
@@ -211,6 +334,7 @@ async function triggerExciter(exciter) {
 }
 
 const rangeBindings = [
+  ['rng-res', 'val-res', 'resonance', (v) => `${Math.round(v * 100)}%`],
   ['rng-x', 'val-x', 'dimX', (v) => v.toFixed(1)],
   ['rng-y', 'val-y', 'dimY', (v) => v.toFixed(1)],
   ['rng-z', 'val-z', 'dimZ', (v) => v.toFixed(1)],
@@ -225,15 +349,41 @@ const rangeBindings = [
 ];
 
 function syncUIFromParams() {
-  selGeometry.value = params.geometry;
-  selMaterial.value = params.material;
-  selNorm.value = params.normMode;
+  for (const b of geomButtons) {
+    const active = b.dataset.geom === params.geometry;
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-pressed', String(active));
+  }
+  for (const b of matButtons) {
+    const active = b.dataset.mat === params.material;
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-pressed', String(active));
+  }
+  if (selNorm) selNorm.value = params.normMode;
   for (const [id, valId, key, fmt] of rangeBindings) {
-    document.getElementById(id).value = String(params[key]);
-    document.getElementById(valId).textContent = fmt(params[key]);
+    const inp = document.getElementById(id);
+    const lbl = document.getElementById(valId);
+    if (inp) inp.value = String(params[key]);
+    if (lbl) lbl.textContent = fmt(params[key]);
   }
   if (btnReverseIr) { btnReverseIr.classList.toggle('is-active', Boolean(params.reverseIr)); btnReverseIr.setAttribute('aria-pressed', String(Boolean(params.reverseIr))); }
   if (btnInvertPhase) { btnInvertPhase.classList.toggle('is-active', Boolean(params.invertPhase)); btnInvertPhase.setAttribute('aria-pressed', String(Boolean(params.invertPhase))); }
+}
+
+for (const b of geomButtons) {
+  b.addEventListener('click', () => {
+    params.geometry = b.dataset.geom;
+    syncUIFromParams();
+    scheduleRegenerate();
+  });
+}
+
+for (const b of matButtons) {
+  b.addEventListener('click', () => {
+    params.material = b.dataset.mat;
+    syncUIFromParams();
+    scheduleRegenerate();
+  });
 }
 
 async function applyDemoPreset(presetId) {
@@ -252,7 +402,7 @@ async function applyDemoPreset(presetId) {
     predelayMs: preset.predelayMs,
     stereoWidth: preset.stereoWidth,
     tiltDb: preset.tiltDb,
-    normMode: preset.normMode
+    normMode: 'rms'
   });
   syncUIFromParams();
   await ensureAudio();
@@ -286,7 +436,7 @@ document.getElementById('btn-audition-pluck').addEventListener('click', () => tr
 document.getElementById('btn-audition-noise').addEventListener('click', () => triggerExciter('pink'));
 
 btnExportPack.addEventListener('click', () => {
-  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.9.0-rc1', params: { ...params } };
+  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '1.0.0', params: { ...params } };
   triggerBlobDownload(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), `sayr-body-${params.geometry}-${params.material}.sayrpack`);
   setStatus('.sayrpack salvo');
 });
@@ -325,10 +475,10 @@ btnLoop.addEventListener('click', async () => {
 });
 
 let activeSlot = 'A';
-const abSnapshots = { A: { ...params }, B: { ...params, geometry: 'plate', material: 'glass', durationSec: 2.4, brightness: 0.88 } };
+const abSnapshots = { A: { ...params }, B: { ...params, geometry: 'plate', material: 'glass', durationSec: 2.4, brightness: 0.9, resonance: 1.3 } };
 btnRandBody?.addEventListener('click', () => {
   const geoms = ['cavity', 'plate', 'membrane', 'tube'];
-  const mats = ['wood', 'glass', 'brass', 'stone'];
+  const mats = ['wood', 'glass', 'brass', 'stone', 'ceramic'];
   params.geometry = geoms[Math.floor(Math.random() * geoms.length)];
   params.material = mats[Math.floor(Math.random() * mats.length)];
   params.dimX = Number((0.4 + Math.random() * 3.0).toFixed(1));
@@ -367,14 +517,21 @@ btnBypass.addEventListener('click', () => {
   bypass = !bypass;
   btnBypass.classList.toggle('is-active', bypass);
   btnBypass.setAttribute('aria-pressed', String(bypass));
+  btnBypass.textContent = bypass ? 'Bypass (Dry)' : 'Dry / Wet';
   updateRoutingGains();
-  setStatus(bypass ? 'Bypass (Dry)' : 'Convolução Ativa');
+  setStatus(bypass ? 'Bypass (Dry puro)' : 'Corpo + Convolução Ativos');
 });
 
+const VIEW_MODES = [
+  { id: 'live', label: 'Vista: Ao Vivo' },
+  { id: 'waveform', label: 'Vista: Onda IR' },
+  { id: 'spectrum', label: 'Vista: RT60' }
+];
 btnViewMode.addEventListener('click', () => {
-  canvasView.viewMode = canvasView.viewMode === 'waveform' ? 'spectrum' : 'waveform';
-  btnViewMode.textContent = canvasView.viewMode === 'waveform' ? 'Vista: Onda' : 'Vista: Espectro';
-  canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
+  const idx = (VIEW_MODES.findIndex((m) => m.id === canvasView.viewMode) + 1) % VIEW_MODES.length;
+  canvasView.viewMode = VIEW_MODES[idx].id;
+  btnViewMode.textContent = VIEW_MODES[idx].label;
+  canvasView.draw(params, currentIRData, currentFreqs, currentSpectral);
 });
 
 function stopUserSample() {
@@ -391,6 +548,17 @@ btnStopSample?.addEventListener('click', () => {
   setStatus('Amostra parada');
 });
 
+async function playExternalAudioBuffer(decoded, label) {
+  stopUserSample();
+  userBufferSource = audioCtx.createBufferSource();
+  userBufferSource.buffer = decoded;
+  userBufferSource.loop = true;
+  // Route through workletNode input so BOTH live Modal Resonator AND Dual-Convolver sculpt the sample!
+  userBufferSource.connect(workletNode);
+  userBufferSource.start(0);
+  setStatus(`Esculpindo: ${label}`);
+}
+
 selDrySample?.addEventListener('change', async () => {
   const file = selDrySample.value;
   if (!file) { stopUserSample(); return; }
@@ -400,14 +568,7 @@ selDrySample?.addEventListener('change', async () => {
     const res = await fetch(`./assets/samples/${file}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const decoded = await audioCtx.decodeAudioData(await res.arrayBuffer());
-    stopUserSample();
-    userBufferSource = audioCtx.createBufferSource();
-    userBufferSource.buffer = decoded;
-    userBufferSource.loop = true;
-    userBufferSource.connect(dryGain);
-    userBufferSource.connect(convolverNode);
-    userBufferSource.start(0);
-    setStatus(`Convolvendo: ${file}`);
+    await playExternalAudioBuffer(decoded, file);
   } catch {
     setStatus('Erro ao carregar amostra .WAV');
   }
@@ -420,17 +581,7 @@ inpDryAudio.addEventListener('change', async () => {
     await ensureAudio();
     if (!currentIR) await regenerateIR();
     const decoded = await audioCtx.decodeAudioData(await file.arrayBuffer());
-    if (userBufferSource) {
-      try { userBufferSource.stop(); } catch { /* ignore */ }
-      userBufferSource.disconnect();
-    }
-    userBufferSource = audioCtx.createBufferSource();
-    userBufferSource.buffer = decoded;
-    userBufferSource.loop = true;
-    userBufferSource.connect(dryGain);
-    userBufferSource.connect(convolverNode);
-    userBufferSource.start(0);
-    setStatus(`Convolvendo: ${file.name}`);
+    await playExternalAudioBuffer(decoded, file.name);
   } catch {
     setStatus('Áudio inválido');
   } finally {
@@ -469,9 +620,7 @@ btnExport.addEventListener('click', async () => {
   setStatus(`WAV ${bitDepth}-bit salvo`);
 });
 
-selGeometry.addEventListener('change', () => { params.geometry = selGeometry.value; scheduleRegenerate(); });
-selMaterial.addEventListener('change', () => { params.material = selMaterial.value; scheduleRegenerate(); });
-selNorm.addEventListener('change', () => { params.normMode = selNorm.value; scheduleRegenerate(); });
+selNorm?.addEventListener('change', () => { params.normMode = selNorm.value; scheduleRegenerate(); });
 
 const rngTrim = document.getElementById('rng-trim');
 const valTrim = document.getElementById('val-trim');
@@ -498,13 +647,18 @@ for (const [id, valId, key, fmt] of rangeBindings) {
     const v = Number(input.value);
     params[key] = v;
     label.textContent = fmt(v);
-    scheduleRegenerate();
+    if (key === 'resonance') {
+      pushLiveModalParams();
+      saveSessionDebounced();
+    } else {
+      scheduleRegenerate();
+    }
   });
 }
 
-window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
+window.addEventListener('resize', () => canvasView.draw(params, currentIRData, currentFreqs, currentSpectral));
 restoreSession();
 regenerateIR();
-console.info(`[${APP_SLUG}] v0.9.0-rc1 standalone pronto.`);
+console.info(`[${APP_SLUG}] v1.0.0 standalone pronto.`);
 
 initSayrShell();
