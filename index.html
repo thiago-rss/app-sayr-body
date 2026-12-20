@@ -96,7 +96,7 @@
       </aside>
 
       <!-- CENTER 3D CHAMBER -->
-      <section class="stage-core body-chamber">
+      <section class="body-chamber">
         <div class="recipe-hud" aria-label="Receitas em 1 clique">
           <span class="recipe-hud-tag">✦ Relicários</span>
           <button type="button" class="recipe-chip" data-quick-demo="wood-box">Oud Cedro</button>
@@ -105,12 +105,12 @@
           <button type="button" class="recipe-chip" data-quick-demo="percussive-membrane">Membrana</button>
         </div>
 
-        <canvas id="primary-canvas" aria-label="Câmara acústica 3D do Sayr Body"></canvas>
+        <div class="body-canvas-wrap"><canvas id="primary-canvas" aria-label="Câmara acústica 3D do Sayr Body"></canvas></div>
 
         <div class="body-axis-dock">
-          <label class="dream-knob is-mini" data-label="Eixo X"><strong id="val-x">1.2m</strong><input id="rng-x" type="range" min="0.2" max="4.0" step="0.1" value="1.2" /><span class="knob-label">Eixo X</span></label>
-          <label class="dream-knob is-mini" data-label="Eixo Y"><strong id="val-y">0.8m</strong><input id="rng-y" type="range" min="0.2" max="4.0" step="0.1" value="0.8" /><span class="knob-label">Eixo Y</span></label>
-          <label class="dream-knob is-mini" data-label="Eixo Z"><strong id="val-z">0.5m</strong><input id="rng-z" type="range" min="0.2" max="4.0" step="0.1" value="0.5" /><span class="knob-label">Eixo Z</span></label>
+          <label class="dream-knob is-micro" data-label="Eixo X"><strong id="val-x">1.2m</strong><input id="rng-x" type="range" min="0.2" max="4.0" step="0.1" value="1.2" /><span class="knob-label">Eixo X</span></label>
+          <label class="dream-knob is-micro" data-label="Eixo Y"><strong id="val-y">0.8m</strong><input id="rng-y" type="range" min="0.2" max="4.0" step="0.1" value="0.8" /><span class="knob-label">Eixo Y</span></label>
+          <label class="dream-knob is-micro" data-label="Eixo Z"><strong id="val-z">0.5m</strong><input id="rng-z" type="range" min="0.2" max="4.0" step="0.1" value="0.5" /><span class="knob-label">Eixo Z</span></label>
           <button id="btn-view-mode" type="button">Vista 3D</button>
           <button id="btn-ab-slot" type="button">A/B</button>
           <button id="btn-reverse-ir" type="button">⇄ Rev</button>

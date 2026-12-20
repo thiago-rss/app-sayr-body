@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'sayr-body-';
-const CACHE_NAME = 'sayr-body-v14';
+const CACHE_NAME = 'sayr-body-v15';
 const PRECACHE_URLS = [
   './',
   './index.html',
