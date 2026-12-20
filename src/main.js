@@ -4,6 +4,8 @@ import { BODY_DEMO_PRESETS } from './dsp/body-demo-presets.js';
 import { BodyCanvasView } from './ui/body-canvas.js';
 
 const APP_SLUG = 'sayr-body';
+const SESSION_KEY = 'sayr-body:session:v1';
+let sessionSaveTimer = null;
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
@@ -76,6 +78,37 @@ const btnExportPack = document.getElementById('btn-export-pack');
 const inpSayrPack = document.getElementById('inp-sayrpack');
 
 function setStatus(t) { if (elStatus) elStatus.textContent = t; }
+
+function saveSessionDebounced() {
+  clearTimeout(sessionSaveTimer);
+  sessionSaveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ params, wetAmount, trimDb }));
+    } catch { /* ignore storage quota/privacy errors */ }
+  }, 250);
+}
+
+function restoreSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved?.params && typeof saved.params === 'object') {
+      Object.assign(params, saved.params);
+    }
+    if (typeof saved?.wetAmount === 'number' && Number.isFinite(saved.wetAmount)) {
+      wetAmount = Math.max(0, Math.min(1, saved.wetAmount));
+      if (rngWet) rngWet.value = String(wetAmount);
+      if (valWet) valWet.textContent = `${Math.round(wetAmount * 100)}%`;
+    }
+    if (typeof saved?.trimDb === 'number' && Number.isFinite(saved.trimDb)) {
+      trimDb = Math.max(-12, Math.min(6, saved.trimDb));
+      if (rngTrim) rngTrim.value = String(trimDb);
+      if (valTrim) valTrim.textContent = `${trimDb >= 0 ? '+' : ''}${trimDb.toFixed(1)} dB`;
+    }
+    syncUIFromParams();
+  } catch { /* ignore corrupted session */ }
+}
 
 function updateRoutingGains() {
   if (!dryGain || !wetGain) return;
@@ -152,6 +185,7 @@ async function regenerateIR() {
     currentIR = currentIRData;
   }
   canvasView.draw(params, currentIRData, currentFreqs, currentSpectral);
+  saveSessionDebounced();
   setStatus(`RT60 L${res.rt60Bands.low.toFixed(1)} M${res.rt60Bands.mid.toFixed(1)} H${res.rt60Bands.high.toFixed(1)}s`);
 }
 
@@ -243,7 +277,7 @@ document.getElementById('btn-audition-pluck').addEventListener('click', () => tr
 document.getElementById('btn-audition-noise').addEventListener('click', () => triggerExciter('pink'));
 
 btnExportPack.addEventListener('click', () => {
-  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.8.0-beta', params: { ...params } };
+  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.9.0-rc1', params: { ...params } };
   triggerBlobDownload(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), `sayr-body-${params.geometry}-${params.material}.sayrpack`);
   setStatus('.sayrpack salvo');
 });
@@ -436,6 +470,7 @@ rngTrim?.addEventListener('input', () => {
   trimDb = Number(rngTrim.value) || 0;
   if (valTrim) valTrim.textContent = `${trimDb >= 0 ? '+' : ''}${trimDb.toFixed(1)} dB`;
   if (masterGain) masterGain.gain.value = Math.pow(10, trimDb / 20);
+  saveSessionDebounced();
 });
 
 const rngWet = document.getElementById('rng-wet');
@@ -444,6 +479,7 @@ rngWet.addEventListener('input', () => {
   wetAmount = Number(rngWet.value);
   valWet.textContent = `${Math.round(wetAmount * 100)}%`;
   updateRoutingGains();
+  saveSessionDebounced();
 });
 
 for (const [id, valId, key, fmt] of rangeBindings) {
@@ -458,5 +494,6 @@ for (const [id, valId, key, fmt] of rangeBindings) {
 }
 
 window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
+restoreSession();
 regenerateIR();
-console.info(`[${APP_SLUG}] v0.8.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.9.0-rc1 standalone pronto.`);
