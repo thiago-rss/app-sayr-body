@@ -60,6 +60,8 @@ const selMaterial = document.getElementById('sel-material');
 const selNorm = document.getElementById('sel-norm');
 const selBitDepth = document.getElementById('sel-bitdepth');
 const inpDryAudio = document.getElementById('inp-dry-audio');
+const btnExportPack = document.getElementById('btn-export-pack');
+const inpSayrPack = document.getElementById('inp-sayrpack');
 
 function setStatus(t) { if (elStatus) elStatus.textContent = t; }
 
@@ -107,7 +109,7 @@ async function regenerateIR() {
   currentSpectral = spectralDecay;
   if (convolverNode) convolverNode.buffer = currentIR;
   canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
-  setStatus(`RT60 ${rt60Bands.mid.toFixed(2)}s (${params.normMode.toUpperCase()})`);
+  setStatus(`RT60 L${rt60Bands.low.toFixed(1)} M${rt60Bands.mid.toFixed(1)} H${rt60Bands.high.toFixed(1)}s`);
 }
 
 function scheduleRegenerate() {
@@ -187,6 +189,37 @@ btnAudio.addEventListener('click', async () => {
 
 document.getElementById('btn-audition-dirac').addEventListener('click', () => triggerExciter('dirac'));
 document.getElementById('btn-audition-pluck').addEventListener('click', () => triggerExciter('pluck'));
+document.getElementById('btn-audition-noise').addEventListener('click', () => triggerExciter('pink'));
+
+btnExportPack.addEventListener('click', () => {
+  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.4.0-beta', params: { ...params } };
+  triggerBlobDownload(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), `sayr-body-${params.geometry}-${params.material}.sayrpack`);
+  setStatus('.sayrpack salvo');
+});
+
+inpSayrPack.addEventListener('change', async () => {
+  const file = inpSayrPack.files?.[0];
+  if (!file) return;
+  try {
+    const parsed = JSON.parse(await file.text());
+    if (parsed?.app !== APP_SLUG || !parsed.params) throw new Error('inválido');
+    Object.assign(params, parsed.params);
+    syncUIFromParams();
+    await regenerateIR();
+    setStatus('.sayrpack carregado');
+  } catch {
+    setStatus('.sayrpack inválido');
+  } finally {
+    inpSayrPack.value = '';
+  }
+});
+
+window.addEventListener('keydown', (ev) => {
+  if (ev.code === 'Space' && !['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(document.activeElement?.tagName)) {
+    ev.preventDefault();
+    triggerExciter('pluck');
+  }
+});
 
 btnLoop.addEventListener('click', async () => {
   await ensureAudio();
