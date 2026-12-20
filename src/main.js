@@ -1,3 +1,4 @@
+import { initSayrShell } from './ui/sayr-shell.js';
 import { encodeWavArrayBufferFromChannels, triggerBlobDownload } from './core/wav-encoder.js';
 import { synthesizeBodyIRChannels } from './dsp/body-ir-engine.js';
 import { BODY_DEMO_PRESETS } from './dsp/body-demo-presets.js';
@@ -497,3 +498,5 @@ window.addEventListener('resize', () => canvasView.draw(params, currentIR, curre
 restoreSession();
 regenerateIR();
 console.info(`[${APP_SLUG}] v0.9.0-rc1 standalone pronto.`);
+
+initSayrShell();

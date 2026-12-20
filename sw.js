@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'sayr-body-';
-const CACHE_NAME = 'sayr-body-v9';
+const CACHE_NAME = 'sayr-body-v10';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const PRECACHE_URLS = [
   './assets/samples/dry-transient-clicks.wav',
   './src/main.js',
   './src/styles.css',
+  './src/ui/sayr-shell.js',
   './src/core/wav-encoder.js',
   './src/dsp/body-ir-engine.js',
   './src/dsp/body-demo-presets.js',

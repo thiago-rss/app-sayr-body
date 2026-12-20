@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-sayr-theme="damascus_oud" data-shape="fluid" data-color-scheme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -9,96 +9,150 @@
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
+  <div class="sayr-mist" aria-hidden="true"></div>
+
   <header class="app-header" data-sayr-header>
     <div class="brand">
-      <span class="app-title">Sayr Body</span>
+      <svg class="brand-rosette" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+        <polygon points="16.5,4 31.5,4 44,16.5 44,31.5 31.5,44 16.5,44 4,31.5 4,16.5" stroke="currentColor" stroke-width="1.5" opacity="0.85" />
+        <polygon points="24,8 35.3,12.7 40,24 35.3,35.3 24,40 12.7,35.3 8,24 12.7,12.7" stroke="currentColor" stroke-width="1.1" opacity="0.45" />
+        <path d="M13.5 25 C16.8 14.5, 22.2 14.5, 24 24 C25.8 33.5, 31.2 33.5, 34.5 23" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <div class="brand-meta">
+        <span class="brand-kicker">Sayr Lab</span>
+        <span class="app-title">Sayr Body</span>
+      </div>
       <span id="status-pill" class="status-pill">IR Pronto</span>
     </div>
     <div class="header-actions">
-      <button id="btn-audio-toggle" type="button">Iniciar Áudio</button>
+      <button id="btn-audio-toggle" type="button" class="is-primary">Iniciar Áudio</button>
       <button id="btn-export" type="button">Exportar IR</button>
+      <button id="btn-stage-focus" type="button" aria-pressed="false" title="Modo Foco (ocultar deck)">Foco</button>
+      <button id="btn-appearance" type="button" aria-expanded="false" aria-controls="appearance-popover" title="Paleta e Arquitetura Sayr">◈</button>
+      <div id="appearance-popover" class="appearance-popover" hidden>
+        <span class="pop-kicker">Atelier · Aparência</span>
+        <label class="pop-field">
+          <span>Paleta WCAG</span>
+          <select id="sel-sayr-theme" aria-label="Paleta visual Sayr"></select>
+        </label>
+        <label class="pop-field">
+          <span>Arquitetura</span>
+          <select id="sel-sayr-shape" aria-label="Arquitetura de forma Sayr"></select>
+        </label>
+      </div>
     </div>
   </header>
 
   <main class="stage">
-    <canvas id="primary-canvas" aria-label="Geometria acústica e análise do Impulse Response"></canvas>
+    <div class="stage-shell">
+      <canvas id="primary-canvas" aria-label="Geometria acústica e análise do Impulse Response"></canvas>
+    </div>
 
     <section id="controls-panel" class="controls-panel" aria-label="Parâmetros do Corpo Acústico">
-      <div class="toolbar-row">
-        <select id="sel-demo-preset" aria-label="Presets de demonstração">
-          <option value="">Presets Demo (Áudio Pronto)…</option>
-          <option value="wood-box">Demo: Caixa de Madeira (Corpo Acústico)</option>
-          <option value="glass-halo">Demo: Câmara de Vidro &amp; Halo</option>
-          <option value="brass-cathedral">Demo: Catedral de Latão (Longa)</option>
-          <option value="percussive-membrane">Demo: Membrana Percussiva Seca</option>
-        </select>
-        <select id="sel-geometry" aria-label="Geometria acústica">
-          <option value="cavity">Cavidade 3D</option>
-          <option value="plate">Placa Retangular</option>
-          <option value="membrane">Membrana Circular</option>
-          <option value="tube">Tubo Cilíndrico</option>
-        </select>
-        <select id="sel-material" aria-label="Material acústico">
-          <option value="wood">Madeira</option>
-          <option value="glass">Vidro</option>
-          <option value="brass">Latão</option>
-          <option value="stone">Pedra</option>
-        </select>
-        <select id="sel-norm" aria-label="Modo de normalização">
-          <option value="peak">Norm: Pico</option>
-          <option value="rms">Norm: RMS</option>
-        </select>
-        <select id="sel-bitdepth" aria-label="Formato WAV">
-          <option value="24">WAV 24-bit</option>
-          <option value="32">WAV 32-bit Float</option>
-        </select>
-        <button id="btn-audition-dirac" type="button">Impulso</button>
-        <button id="btn-audition-pluck" type="button">Corda</button>
-        <button id="btn-audition-noise" type="button">Ruído</button>
-        <select id="sel-dry-sample" aria-label="Amostras secas WAV de teste">
-          <option value="">Amostras Secas .WAV…</option>
-          <option value="dry-oud-riff.wav">WAV Seco: Corda Dedilhada</option>
-          <option value="dry-percussion.wav">WAV Seco: Percussão Curta</option>
-          <option value="dry-transient-clicks.wav">WAV Seco: Transientes (RT60)</option>
-        </select>
-        <button id="btn-stop-sample" type="button">Parar WAV</button>
-        <button id="btn-loop" type="button" aria-pressed="false">Loop Seco</button>
-        <button id="btn-rand-body" type="button">Aleatorizar Corpo</button>
-        <button id="btn-ab-slot" type="button">Corpo: A</button>
-        <button id="btn-reverse-ir" type="button" aria-pressed="false">Reverter IR</button>
-        <button id="btn-invert-phase" type="button" aria-pressed="false">Fase Ø</button>
-        <button id="btn-bypass" type="button" aria-pressed="false">Bypass Dry</button>
-        <button id="btn-view-mode" type="button">Vista: Onda</button>
-        <label class="file-btn">
-          Áudio Seco (.wav/.mp3)
-          <input id="inp-dry-audio" type="file" accept="audio/*,.wav,.mp3" hidden />
-        </label>
-        <button id="btn-export-pack" type="button">Salvar .sayrpack</button>
-        <label class="file-btn">
-          Abrir .sayrpack
-          <input id="inp-sayrpack" type="file" accept=".sayrpack,.json" hidden />
-        </label>
-        <button id="btn-mic" type="button">Mic</button>
+      <div class="deck-head">
+        <div class="deck-tabs" role="tablist" aria-label="Seções do deck">
+          <button type="button" class="deck-tab is-active" role="tab" aria-selected="true" data-deck-tab="body">Escultura &amp; IR</button>
+          <button type="button" class="deck-tab" role="tab" aria-selected="false" data-deck-tab="io">Audição &amp; Sessão</button>
+        </div>
+        <div class="deck-quick-group">
+          <select id="sel-demo-preset" aria-label="Presets de demonstração">
+            <option value="">Presets Demo (Áudio Pronto)…</option>
+            <option value="wood-box">Demo: Caixa de Madeira (Corpo Acústico)</option>
+            <option value="glass-halo">Demo: Câmara de Vidro &amp; Halo</option>
+            <option value="brass-cathedral">Demo: Catedral de Latão (Longa)</option>
+            <option value="percussive-membrane">Demo: Membrana Percussiva Seca</option>
+          </select>
+          <select id="sel-dry-sample" aria-label="Amostras secas WAV de teste">
+            <option value="">Amostras Secas .WAV…</option>
+            <option value="dry-oud-riff.wav">WAV Seco: Corda Dedilhada</option>
+            <option value="dry-percussion.wav">WAV Seco: Percussão Curta</option>
+            <option value="dry-transient-clicks.wav">WAV Seco: Transientes (RT60)</option>
+          </select>
+          <button id="btn-stop-sample" type="button">Parar WAV</button>
+        </div>
       </div>
 
-      <div class="controls-grid">
-        <label class="ctrl"><span>X (m): <strong id="val-x">1.2</strong></span><input id="rng-x" type="range" min="0.2" max="4.0" step="0.1" value="1.2" /></label>
-        <label class="ctrl"><span>Y (m): <strong id="val-y">0.8</strong></span><input id="rng-y" type="range" min="0.2" max="4.0" step="0.1" value="0.8" /></label>
-        <label class="ctrl"><span>Z (m): <strong id="val-z">0.5</strong></span><input id="rng-z" type="range" min="0.2" max="4.0" step="0.1" value="0.5" /></label>
-        <label class="ctrl"><span>Amortecimento: <strong id="val-damp">35%</strong></span><input id="rng-damp" type="range" min="0.05" max="0.95" step="0.01" value="0.35" /></label>
-        <label class="ctrl"><span>Brilho: <strong id="val-bright">65%</strong></span><input id="rng-bright" type="range" min="0.1" max="1.0" step="0.01" value="0.65" /></label>
-        <label class="ctrl"><span>Modal ↔ FDN: <strong id="val-mix">50%</strong></span><input id="rng-mix" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
-        <label class="ctrl"><span>Dry ↔ Wet: <strong id="val-wet">80%</strong></span><input id="rng-wet" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
-        <label class="ctrl"><span>Duração IR: <strong id="val-dur">1.6s</strong></span><input id="rng-dur" type="range" min="0.2" max="6.0" step="0.1" value="1.6" /></label>
-        <label class="ctrl"><span>Predelay: <strong id="val-predelay">0 ms</strong></span><input id="rng-predelay" type="range" min="0" max="80" step="2" value="0" /></label>
-        <label class="ctrl"><span>Stereo Width: <strong id="val-width">85%</strong></span><input id="rng-width" type="range" min="0" max="1.2" step="0.05" value="0.85" /></label>
-        <label class="ctrl"><span>Tilt EQ: <strong id="val-tilt">0.0 dB</strong></span><input id="rng-tilt" type="range" min="-6" max="6" step="0.5" value="0" /></label>
-        <label class="ctrl"><span>Low-Cut: <strong id="val-lowcut">20 Hz</strong></span><input id="rng-lowcut" type="range" min="20" max="400" step="10" value="20" /></label>
-        <label class="ctrl"><span>Trim Saída: <strong id="val-trim">0.0 dB</strong></span><input id="rng-trim" type="range" min="-12" max="6" step="0.5" value="0" /></label>
+      <div class="deck-panel" data-deck-panel="body">
+        <div class="toolbar-row">
+          <div class="cluster">
+            <span class="cluster-lbl">Corpo</span>
+            <select id="sel-geometry" aria-label="Geometria acústica">
+              <option value="cavity">Cavidade 3D</option>
+              <option value="plate">Placa Retangular</option>
+              <option value="membrane">Membrana Circular</option>
+              <option value="tube">Tubo Cilíndrico</option>
+            </select>
+            <select id="sel-material" aria-label="Material acústico">
+              <option value="wood">Madeira</option>
+              <option value="glass">Vidro</option>
+              <option value="brass">Latão</option>
+              <option value="stone">Pedra</option>
+            </select>
+            <button id="btn-rand-body" type="button">Aleatorizar</button>
+            <button id="btn-ab-slot" type="button">Corpo: A</button>
+          </div>
+          <div class="cluster">
+            <span class="cluster-lbl">Exciter</span>
+            <button id="btn-audition-dirac" type="button">Impulso</button>
+            <button id="btn-audition-pluck" type="button">Corda</button>
+            <button id="btn-audition-noise" type="button">Ruído</button>
+            <button id="btn-loop" type="button" aria-pressed="false">Loop Seco</button>
+          </div>
+          <div class="cluster">
+            <span class="cluster-lbl">Monitor</span>
+            <button id="btn-view-mode" type="button">Vista: Onda</button>
+            <button id="btn-reverse-ir" type="button" aria-pressed="false">Reverter IR</button>
+            <button id="btn-invert-phase" type="button" aria-pressed="false">Fase Ø</button>
+            <button id="btn-bypass" type="button" aria-pressed="false">Bypass Dry</button>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <label class="ctrl"><span>X (m) <strong id="val-x">1.2</strong></span><input id="rng-x" type="range" min="0.2" max="4.0" step="0.1" value="1.2" /></label>
+          <label class="ctrl"><span>Y (m) <strong id="val-y">0.8</strong></span><input id="rng-y" type="range" min="0.2" max="4.0" step="0.1" value="0.8" /></label>
+          <label class="ctrl"><span>Z (m) <strong id="val-z">0.5</strong></span><input id="rng-z" type="range" min="0.2" max="4.0" step="0.1" value="0.5" /></label>
+          <label class="ctrl"><span>Amortecimento <strong id="val-damp">35%</strong></span><input id="rng-damp" type="range" min="0.05" max="0.95" step="0.01" value="0.35" /></label>
+          <label class="ctrl"><span>Brilho <strong id="val-bright">65%</strong></span><input id="rng-bright" type="range" min="0.1" max="1.0" step="0.01" value="0.65" /></label>
+          <label class="ctrl"><span>Modal ↔ FDN <strong id="val-mix">50%</strong></span><input id="rng-mix" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
+          <label class="ctrl"><span>Dry ↔ Wet <strong id="val-wet">80%</strong></span><input id="rng-wet" type="range" min="0" max="1" step="0.01" value="0.8" /></label>
+          <label class="ctrl"><span>Duração IR <strong id="val-dur">1.6s</strong></span><input id="rng-dur" type="range" min="0.2" max="6.0" step="0.1" value="1.6" /></label>
+          <label class="ctrl"><span>Predelay <strong id="val-predelay">0 ms</strong></span><input id="rng-predelay" type="range" min="0" max="80" step="2" value="0" /></label>
+          <label class="ctrl"><span>Stereo Width <strong id="val-width">85%</strong></span><input id="rng-width" type="range" min="0" max="1.2" step="0.05" value="0.85" /></label>
+          <label class="ctrl"><span>Tilt EQ <strong id="val-tilt">0.0 dB</strong></span><input id="rng-tilt" type="range" min="-6" max="6" step="0.5" value="0" /></label>
+          <label class="ctrl"><span>Low-Cut <strong id="val-lowcut">20 Hz</strong></span><input id="rng-lowcut" type="range" min="20" max="400" step="10" value="20" /></label>
+          <label class="ctrl"><span>Trim Saída <strong id="val-trim">0.0 dB</strong></span><input id="rng-trim" type="range" min="-12" max="6" step="0.5" value="0" /></label>
+        </div>
+      </div>
+
+      <div class="deck-panel" data-deck-panel="io" hidden>
+        <div class="toolbar-row">
+          <div class="cluster">
+            <span class="cluster-lbl">Entrada Externa</span>
+            <label class="file-btn">Áudio Seco (.wav/.mp3)<input id="inp-dry-audio" type="file" accept="audio/*,.wav,.mp3" hidden /></label>
+            <button id="btn-mic" type="button">Mic ao Vivo</button>
+          </div>
+          <div class="cluster">
+            <span class="cluster-lbl">Renderização IR</span>
+            <select id="sel-norm" aria-label="Modo de normalização">
+              <option value="peak">Norm: Pico</option>
+              <option value="rms">Norm: RMS</option>
+            </select>
+            <select id="sel-bitdepth" aria-label="Formato WAV">
+              <option value="24">WAV 24-bit</option>
+              <option value="32">WAV 32-bit Float</option>
+            </select>
+          </div>
+          <div class="cluster">
+            <span class="cluster-lbl">Sessão</span>
+            <button id="btn-export-pack" type="button">Salvar .sayrpack</button>
+            <label class="file-btn">Abrir .sayrpack<input id="inp-sayrpack" type="file" accept=".sayrpack,.json" hidden /></label>
+          </div>
+        </div>
       </div>
     </section>
   </main>
 
+  <button id="btn-zen-exit" type="button" class="zen-exit-pill is-primary" hidden>Sair do Foco (Esc)</button>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>
