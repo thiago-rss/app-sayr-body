@@ -61,6 +61,8 @@ const btnInvertPhase = document.getElementById('btn-invert-phase');
 const btnBypass = document.getElementById('btn-bypass');
 const btnViewMode = document.getElementById('btn-view-mode');
 const selDemoPreset = document.getElementById('sel-demo-preset');
+const selDrySample = document.getElementById('sel-dry-sample');
+const btnStopSample = document.getElementById('btn-stop-sample');
 const selGeometry = document.getElementById('sel-geometry');
 const selMaterial = document.getElementById('sel-material');
 const selNorm = document.getElementById('sel-norm');
@@ -276,6 +278,42 @@ btnViewMode.addEventListener('click', () => {
   canvasView.draw(params, currentIR, currentFreqs, currentSpectral);
 });
 
+function stopUserSample() {
+  if (userBufferSource) {
+    try { userBufferSource.stop(); } catch { /* ignore */ }
+    userBufferSource.disconnect();
+    userBufferSource = null;
+  }
+}
+
+btnStopSample?.addEventListener('click', () => {
+  stopUserSample();
+  if (selDrySample) selDrySample.value = '';
+  setStatus('Amostra parada');
+});
+
+selDrySample?.addEventListener('change', async () => {
+  const file = selDrySample.value;
+  if (!file) { stopUserSample(); return; }
+  try {
+    await ensureAudio();
+    if (!currentIR) await regenerateIR();
+    const res = await fetch(`./assets/samples/${file}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const decoded = await audioCtx.decodeAudioData(await res.arrayBuffer());
+    stopUserSample();
+    userBufferSource = audioCtx.createBufferSource();
+    userBufferSource.buffer = decoded;
+    userBufferSource.loop = true;
+    userBufferSource.connect(dryGain);
+    userBufferSource.connect(convolverNode);
+    userBufferSource.start(0);
+    setStatus(`Convolvendo: ${file}`);
+  } catch {
+    setStatus('Erro ao carregar amostra .WAV');
+  }
+});
+
 inpDryAudio.addEventListener('change', async () => {
   const file = inpDryAudio.files?.[0];
   if (!file) return;
@@ -357,4 +395,4 @@ for (const [id, valId, key, fmt] of rangeBindings) {
 
 window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
 regenerateIR();
-console.info(`[${APP_SLUG}] v0.6.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.7.0-beta standalone pronto.`);
