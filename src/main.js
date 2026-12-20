@@ -38,6 +38,12 @@ const params = {
   lowCutHz: 20,
   reverseIr: false,
   invertPhase: false,
+  shimmer: 0,
+  combDepth: 0,
+  dispersion: 0,
+  drive: 0,
+  modulation: 0,
+  swell: 0,
   normalize: true,
   normMode: 'rms'
 };
@@ -351,7 +357,13 @@ const rangeBindings = [
   ['rng-predelay', 'val-predelay', 'predelayMs', (v) => `${Math.round(v)} ms`],
   ['rng-width', 'val-width', 'stereoWidth', (v) => `${Math.round(v * 100)}%`],
   ['rng-tilt', 'val-tilt', 'tiltDb', (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} dB`],
-  ['rng-lowcut', 'val-lowcut', 'lowCutHz', (v) => `${Math.round(v)} Hz`]
+  ['rng-lowcut', 'val-lowcut', 'lowCutHz', (v) => `${Math.round(v)} Hz`],
+  ['rng-shimmer', 'val-shimmer', 'shimmer', (v) => `${Math.round(v * 100)}%`],
+  ['rng-comb', 'val-comb', 'combDepth', (v) => `${Math.round(v * 100)}%`],
+  ['rng-dispersion', 'val-dispersion', 'dispersion', (v) => `${Math.round(v * 100)}%`],
+  ['rng-drive', 'val-drive', 'drive', (v) => `${Math.round(v * 100)}%`],
+  ['rng-modulation', 'val-modulation', 'modulation', (v) => `${Math.round(v * 100)}%`],
+  ['rng-swell', 'val-swell', 'swell', (v) => `${Math.round(v * 100)}%`]
 ];
 
 function syncUIFromParams() {
@@ -508,6 +520,12 @@ btnRandBody?.addEventListener('click', () => {
   params.brightness = Number((0.25 + Math.random() * 0.72).toFixed(2));
   params.mix = Number((0.15 + Math.random() * 0.75).toFixed(2));
   params.durationSec = Number((0.6 + Math.random() * 3.2).toFixed(1));
+  params.shimmer = Number((Math.random() < 0.65 ? Math.random() * 0.85 : 0).toFixed(2));
+  params.combDepth = Number((Math.random() < 0.55 ? Math.random() * 0.75 : 0).toFixed(2));
+  params.dispersion = Number((Math.random() < 0.6 ? Math.random() * 0.8 : 0).toFixed(2));
+  params.drive = Number((Math.random() < 0.5 ? Math.random() * 0.65 : 0).toFixed(2));
+  params.modulation = Number((Math.random() < 0.6 ? Math.random() * 0.7 : 0).toFixed(2));
+  params.swell = Number((Math.random() < 0.35 ? Math.random() * 0.55 : 0).toFixed(2));
   syncUIFromParams();
   regenerateIR();
 });

@@ -188,6 +188,12 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     lowCutHz = 20,
     reverseIr = false,
     invertPhase = false,
+    shimmer = 0,
+    combDepth = 0,
+    dispersion = 0,
+    drive = 0,
+    modulation = 0,
+    swell = 0,
     normalize = true,
     normMode = 'rms'
   } = params;
@@ -337,6 +343,96 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     const side = 0.5 * (outL[i] - outR[i]) * width;
     outL[i] = mid + side;
     outR[i] = mid - side;
+  }
+
+  // v1.5.0 Spectral Alchemy FX Chain (all bypassed cleanly when 0)
+  const shimAmt = Math.max(0, Math.min(1, Number(shimmer) || 0));
+  if (shimAmt > 0.001) {
+    const twoPi = 2 * Math.PI;
+    const octCount = Math.min(8, freqs.length);
+    for (let m = 0; m < octCount; m++) {
+      for (const ratio of [2.0, 1.5]) {
+        const sf = freqs[m] * ratio;
+        if (sf >= sampleRate * 0.44) continue;
+        const w = (twoPi * sf) / sampleRate;
+        const decay = Math.exp(-3.2 / Math.max(0.25, dur * sampleRate * (ratio === 2.0 ? 0.92 : 0.72)));
+        const amp = shimAmt * (ratio === 2.0 ? 0.14 : 0.08) / (1 + m * 0.22);
+        const pL = (m + (ratio === 2.0 ? 0 : 1)) % 2 === 0 ? 0.9 : 0.42;
+        const pR = (m + (ratio === 2.0 ? 0 : 1)) % 2 === 0 ? 0.42 : 0.9;
+        let env = 1.0;
+        const swellFrames = Math.max(64, Math.floor(sampleRate * 0.09));
+        for (let i = 0; i < numFrames; i++) {
+          const att = i < swellFrames ? i / swellFrames : 1.0;
+          const s = Math.sin(w * i + m * 0.9) * env * att * amp;
+          outL[i] += s * pL;
+          outR[i] += s * pR;
+          env *= decay;
+        }
+      }
+    }
+  }
+
+  const combAmt = Math.max(0, Math.min(1, Number(combDepth) || 0));
+  if (combAmt > 0.001) {
+    const delayL = Math.max(48, Math.min(1800, Math.floor((0.003 + (dimX / 4.0) * 0.024) * sampleRate)));
+    const delayR = Math.max(48, Math.min(1800, Math.floor(delayL * (1.03 + (dimY / 4.0) * 0.08))));
+    const fb = 0.25 + combAmt * 0.62;
+    for (let i = delayL; i < numFrames; i++) outL[i] += outL[i - delayL] * fb;
+    for (let i = delayR; i < numFrames; i++) outR[i] += outR[i - delayR] * fb;
+  }
+
+  const dispAmt = Math.max(0, Math.min(1, Number(dispersion) || 0));
+  if (dispAmt > 0.001) {
+    const dispDelays = [53, 97, 163, 251];
+    const g = 0.42 + dispAmt * 0.44;
+    for (const ch of [outL, outR]) {
+      for (let st = 0; st < dispDelays.length; st++) {
+        const d = dispDelays[st] + (ch === outR ? 7 : 0);
+        const buf = new Float32Array(d);
+        let ptr = 0;
+        for (let i = 0; i < numFrames; i++) {
+          const x = ch[i];
+          const y = buf[ptr];
+          const v = x + y * g;
+          buf[ptr] = v;
+          ch[i] = y - v * g;
+          ptr = (ptr + 1) % d;
+        }
+      }
+    }
+  }
+
+  const drvAmt = Math.max(0, Math.min(1, Number(drive) || 0));
+  if (drvAmt > 0.001) {
+    const pre = 1 + drvAmt * 8.5;
+    const invNorm = 1 / Math.tanh(pre);
+    for (let i = 0; i < numFrames; i++) {
+      outL[i] = Math.tanh(outL[i] * pre + drvAmt * 0.08) * invNorm;
+      outR[i] = Math.tanh(outR[i] * pre - drvAmt * 0.08) * invNorm;
+    }
+  }
+
+  const modAmt = Math.max(0, Math.min(1, Number(modulation) || 0));
+  if (modAmt > 0.001) {
+    const rate = (2 * Math.PI * (1.2 + modAmt * 5.8)) / sampleRate;
+    for (let i = 0; i < numFrames; i++) {
+      const ph = i * rate;
+      const mL = 1 - modAmt * 0.36 + modAmt * 0.36 * Math.sin(ph);
+      const mR = 1 - modAmt * 0.36 + modAmt * 0.36 * Math.cos(ph * 1.13);
+      outL[i] *= mL;
+      outR[i] *= mR;
+    }
+  }
+
+  const swlAmt = Math.max(0, Math.min(1, Number(swell) || 0));
+  if (swlAmt > 0.001) {
+    const swFrames = Math.max(32, Math.floor(numFrames * swlAmt * 0.45));
+    for (let i = 0; i < swFrames; i++) {
+      const u = i / swFrames;
+      const env = u * u * (3 - 2 * u);
+      outL[i] *= env;
+      outR[i] *= env;
+    }
   }
 
   if (reverseIr) {
