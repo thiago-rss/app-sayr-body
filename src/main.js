@@ -26,6 +26,7 @@ const params = {
   predelayMs: 0,
   stereoWidth: 0.85,
   tiltDb: 0,
+  lowCutHz: 20,
   normalize: true,
   normMode: 'peak'
 };
@@ -52,6 +53,7 @@ const btnAudio = document.getElementById('btn-audio-toggle');
 const btnExport = document.getElementById('btn-export');
 const btnMic = document.getElementById('btn-mic');
 const btnLoop = document.getElementById('btn-loop');
+const btnAbSlot = document.getElementById('btn-ab-slot');
 const btnBypass = document.getElementById('btn-bypass');
 const btnViewMode = document.getElementById('btn-view-mode');
 const selDemoPreset = document.getElementById('sel-demo-preset');
@@ -134,7 +136,8 @@ const rangeBindings = [
   ['rng-dur', 'val-dur', 'durationSec', (v) => `${v.toFixed(1)}s`],
   ['rng-predelay', 'val-predelay', 'predelayMs', (v) => `${Math.round(v)} ms`],
   ['rng-width', 'val-width', 'stereoWidth', (v) => `${Math.round(v * 100)}%`],
-  ['rng-tilt', 'val-tilt', 'tiltDb', (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} dB`]
+  ['rng-tilt', 'val-tilt', 'tiltDb', (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} dB`],
+  ['rng-lowcut', 'val-lowcut', 'lowCutHz', (v) => `${Math.round(v)} Hz`]
 ];
 
 function syncUIFromParams() {
@@ -192,7 +195,7 @@ document.getElementById('btn-audition-pluck').addEventListener('click', () => tr
 document.getElementById('btn-audition-noise').addEventListener('click', () => triggerExciter('pink'));
 
 btnExportPack.addEventListener('click', () => {
-  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.4.0-beta', params: { ...params } };
+  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.5.0-beta', params: { ...params } };
   triggerBlobDownload(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), `sayr-body-${params.geometry}-${params.material}.sayrpack`);
   setStatus('.sayrpack salvo');
 });
@@ -228,6 +231,17 @@ btnLoop.addEventListener('click', async () => {
   btnLoop.classList.toggle('is-active', loopOn);
   btnLoop.setAttribute('aria-pressed', String(loopOn));
   workletNode.port.postMessage({ type: 'setLoop', active: loopOn });
+});
+
+let activeSlot = 'A';
+const abSnapshots = { A: { ...params }, B: { ...params, geometry: 'plate', material: 'glass', durationSec: 2.4, brightness: 0.88 } };
+btnAbSlot?.addEventListener('click', () => {
+  abSnapshots[activeSlot] = { ...params };
+  activeSlot = activeSlot === 'A' ? 'B' : 'A';
+  Object.assign(params, abSnapshots[activeSlot]);
+  btnAbSlot.textContent = `Corpo: ${activeSlot}`;
+  syncUIFromParams();
+  regenerateIR();
 });
 
 btnBypass.addEventListener('click', () => {
@@ -325,4 +339,4 @@ for (const [id, valId, key, fmt] of rangeBindings) {
 
 window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
 regenerateIR();
-console.info(`[${APP_SLUG}] v0.3.0-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.5.0-beta standalone pronto.`);

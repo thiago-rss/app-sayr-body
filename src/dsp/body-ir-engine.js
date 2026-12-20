@@ -146,6 +146,7 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     predelayMs = 0,
     stereoWidth = 0.85,
     tiltDb = 0,
+    lowCutHz = 20,
     normalize = true,
     normMode = 'peak'
   } = params;
@@ -247,7 +248,21 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     }
   }
 
-  // Pós-processamento: Tilt EQ (pivot 1 kHz) + Stereo Width (M/S)
+  // Pós-processamento: Low-Cut (High-Pass 1ª ordem) + Tilt EQ (pivot 1 kHz) + Stereo Width (M/S)
+  if (lowCutHz > 22) {
+    const fc = Math.max(20, Math.min(400, lowCutHz));
+    const rc = 1 / (2 * Math.PI * fc);
+    const dt = 1 / sampleRate;
+    const hpAlpha = rc / (rc + dt);
+    let pxL = 0, pyL = 0, pxR = 0, pyR = 0;
+    for (let i = 0; i < numFrames; i++) {
+      const xL = outL[i], xR = outR[i];
+      pyL = hpAlpha * (pyL + xL - pxL);
+      pyR = hpAlpha * (pyR + xR - pxR);
+      pxL = xL; pxR = xR;
+      outL[i] = pyL; outR[i] = pyR;
+    }
+  }
   if (Math.abs(tiltDb) > 0.05) {
     const clampedTilt = Math.max(-6, Math.min(6, tiltDb));
     const hiGain = Math.pow(10, clampedTilt / 40);
