@@ -38,6 +38,8 @@ let workletNode = null;
 let convolverNode = null;
 let dryGain = null;
 let wetGain = null;
+let masterGain = null;
+let trimDb = 0;
 let micStream = null;
 let micSource = null;
 let userBufferSource = null;
@@ -56,6 +58,7 @@ const btnAudio = document.getElementById('btn-audio-toggle');
 const btnExport = document.getElementById('btn-export');
 const btnMic = document.getElementById('btn-mic');
 const btnLoop = document.getElementById('btn-loop');
+const btnRandBody = document.getElementById('btn-rand-body');
 const btnAbSlot = document.getElementById('btn-ab-slot');
 const btnReverseIr = document.getElementById('btn-reverse-ir');
 const btnInvertPhase = document.getElementById('btn-invert-phase');
@@ -111,13 +114,16 @@ async function ensureAudio() {
       convolverNode.normalize = false;
       dryGain = audioCtx.createGain();
       wetGain = audioCtx.createGain();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = Math.pow(10, trimDb / 20);
       updateRoutingGains();
 
       workletNode.connect(dryGain);
-      dryGain.connect(audioCtx.destination);
+      dryGain.connect(masterGain);
       workletNode.connect(convolverNode);
       convolverNode.connect(wetGain);
-      wetGain.connect(audioCtx.destination);
+      wetGain.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
       syncIRToConvolver();
     }
     if (audioCtx.state !== 'running') await audioCtx.resume();
@@ -237,7 +243,7 @@ document.getElementById('btn-audition-pluck').addEventListener('click', () => tr
 document.getElementById('btn-audition-noise').addEventListener('click', () => triggerExciter('pink'));
 
 btnExportPack.addEventListener('click', () => {
-  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.6.0-beta', params: { ...params } };
+  const pack = { schema: 'sayrpack/v3', app: APP_SLUG, version: '0.8.0-beta', params: { ...params } };
   triggerBlobDownload(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), `sayr-body-${params.geometry}-${params.material}.sayrpack`);
   setStatus('.sayrpack salvo');
 });
@@ -277,6 +283,22 @@ btnLoop.addEventListener('click', async () => {
 
 let activeSlot = 'A';
 const abSnapshots = { A: { ...params }, B: { ...params, geometry: 'plate', material: 'glass', durationSec: 2.4, brightness: 0.88 } };
+btnRandBody?.addEventListener('click', () => {
+  const geoms = ['cavity', 'plate', 'membrane', 'tube'];
+  const mats = ['wood', 'glass', 'brass', 'stone'];
+  params.geometry = geoms[Math.floor(Math.random() * geoms.length)];
+  params.material = mats[Math.floor(Math.random() * mats.length)];
+  params.dimX = Number((0.4 + Math.random() * 3.0).toFixed(1));
+  params.dimY = Number((0.4 + Math.random() * 2.6).toFixed(1));
+  params.dimZ = Number((0.3 + Math.random() * 2.2).toFixed(1));
+  params.damping = Number((0.12 + Math.random() * 0.65).toFixed(2));
+  params.brightness = Number((0.25 + Math.random() * 0.72).toFixed(2));
+  params.mix = Number((0.15 + Math.random() * 0.75).toFixed(2));
+  params.durationSec = Number((0.6 + Math.random() * 3.2).toFixed(1));
+  syncUIFromParams();
+  regenerateIR();
+});
+
 btnAbSlot?.addEventListener('click', () => {
   abSnapshots[activeSlot] = { ...params };
   activeSlot = activeSlot === 'A' ? 'B' : 'A';
@@ -408,6 +430,14 @@ selGeometry.addEventListener('change', () => { params.geometry = selGeometry.val
 selMaterial.addEventListener('change', () => { params.material = selMaterial.value; scheduleRegenerate(); });
 selNorm.addEventListener('change', () => { params.normMode = selNorm.value; scheduleRegenerate(); });
 
+const rngTrim = document.getElementById('rng-trim');
+const valTrim = document.getElementById('val-trim');
+rngTrim?.addEventListener('input', () => {
+  trimDb = Number(rngTrim.value) || 0;
+  if (valTrim) valTrim.textContent = `${trimDb >= 0 ? '+' : ''}${trimDb.toFixed(1)} dB`;
+  if (masterGain) masterGain.gain.value = Math.pow(10, trimDb / 20);
+});
+
 const rngWet = document.getElementById('rng-wet');
 const valWet = document.getElementById('val-wet');
 rngWet.addEventListener('input', () => {
@@ -429,4 +459,4 @@ for (const [id, valId, key, fmt] of rangeBindings) {
 
 window.addEventListener('resize', () => canvasView.draw(params, currentIR, currentFreqs, currentSpectral));
 regenerateIR();
-console.info(`[${APP_SLUG}] v0.7.1-beta standalone pronto.`);
+console.info(`[${APP_SLUG}] v0.8.0-beta standalone pronto.`);
