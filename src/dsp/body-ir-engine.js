@@ -38,14 +38,8 @@ function nearestPrime(target) {
   return best;
 }
 
-export function computeModalFrequencies(params) {
-  const { geometry = 'cavity', dimX = 1.2, dimY = 0.8, dimZ = 0.5, material = 'wood' } = params;
-  const x = Math.max(0.15, dimX);
-  const y = Math.max(0.15, dimY);
-  const z = Math.max(0.15, dimZ);
+function computeRawModesForGeometry(geometry, x, y, z, matShift) {
   const modes = [];
-  const matShift = material === 'glass' ? 1.65 : material === 'brass' ? 1.38 : material === 'ceramic' ? 1.18 : material === 'stone' ? 0.84 : 1.0;
-
   if (geometry === 'membrane') {
     const f0 = Math.max(55, Math.min(420, (175 / Math.max(x, y)) * matShift));
     for (let i = 0; i < 16; i++) modes.push(f0 * BESSEL_RATIOS[i]);
@@ -69,6 +63,46 @@ export function computeModalFrequencies(params) {
     }
     raw.sort((a, b) => a - b);
     for (let i = 0; i < 16; i++) modes.push(raw[i] || 220 * (i + 1));
+  }
+  return modes;
+}
+
+export function computeModalFrequencies(params) {
+  const {
+    geometry = 'cavity',
+    blendGeometry = 'none',
+    morph = 0,
+    abstraction = 0,
+    dimX = 1.2,
+    dimY = 0.8,
+    dimZ = 0.5,
+    material = 'wood'
+  } = params;
+  const x = Math.max(0.15, dimX);
+  const y = Math.max(0.15, dimY);
+  const z = Math.max(0.15, dimZ);
+  const matShift = material === 'glass' ? 1.65 : material === 'brass' ? 1.38 : material === 'ceramic' ? 1.18 : material === 'stone' ? 0.84 : 1.0;
+
+  const modesA = computeRawModesForGeometry(geometry, x, y, z, matShift);
+  const mAmt = Math.max(0, Math.min(1, Number(morph) || 0));
+  const absAmt = Math.max(0, Math.min(1, Number(abstraction) || 0));
+
+  let modes = modesA;
+  if (mAmt > 0.001 && blendGeometry && blendGeometry !== 'none' && blendGeometry !== geometry) {
+    const modesB = computeRawModesForGeometry(blendGeometry, x, y, z, matShift);
+    modes = modesA.map((fa, i) => {
+      const fb = modesB[i] || fa;
+      return Math.pow(fa, 1 - mAmt) * Math.pow(fb, mAmt);
+    });
+  }
+
+  if (absAmt > 0.001) {
+    const phi = 2.399963229728653;
+    modes = modes.map((f, i) => {
+      const warp = 1 + absAmt * 0.34 * Math.sin((i + 1) * phi + absAmt * Math.PI);
+      const lift = 1 + absAmt * 0.12 * Math.cos((i + 0.5) * 1.6180339);
+      return f * warp * lift;
+    });
   }
 
   return modes.map((f) => Math.max(48, Math.min(13500, f)));
@@ -137,6 +171,9 @@ export function estimateBandRT60(spectralDecay, durationSec) {
 export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
   const {
     geometry = 'cavity',
+    blendGeometry = 'none',
+    morph = 0,
+    abstraction = 0,
     material = 'wood',
     dimX = 1.2,
     dimY = 0.8,
@@ -162,7 +199,7 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
   const outL = new Float32Array(numFrames);
   const outR = new Float32Array(numFrames);
 
-  const freqs = computeModalFrequencies({ geometry, dimX, dimY, dimZ, material });
+  const freqs = computeModalFrequencies({ geometry, blendGeometry, morph, abstraction, dimX, dimY, dimZ, material });
   const modalGain = 1 - mix * 0.78;
   const fdnGain = mix;
 

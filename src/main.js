@@ -20,6 +20,9 @@ const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChann
 
 const params = {
   geometry: 'cavity',
+  blendGeometry: 'none',
+  morph: 0,
+  abstraction: 0,
   material: 'wood',
   dimX: 1.2,
   dimY: 0.8,
@@ -96,6 +99,7 @@ const btnViewMode = document.getElementById('btn-view-mode');
 const selDemoPreset = document.getElementById('sel-demo-preset');
 const selDrySample = document.getElementById('sel-dry-sample');
 const btnStopSample = document.getElementById('btn-stop-sample');
+const selBlendGeom = document.getElementById('sel-blend-geom');
 const selNorm = document.getElementById('sel-norm');
 const selBitDepth = document.getElementById('sel-bitdepth');
 const inpDryAudio = document.getElementById('inp-dry-audio');
@@ -338,6 +342,8 @@ const rangeBindings = [
   ['rng-x', 'val-x', 'dimX', (v) => v.toFixed(1)],
   ['rng-y', 'val-y', 'dimY', (v) => v.toFixed(1)],
   ['rng-z', 'val-z', 'dimZ', (v) => v.toFixed(1)],
+  ['rng-morph', 'val-morph', 'morph', (v) => `${Math.round(v * 100)}%`],
+  ['rng-abstract', 'val-abstract', 'abstraction', (v) => `${Math.round(v * 100)}%`],
   ['rng-damp', 'val-damp', 'damping', (v) => `${Math.round(v * 100)}%`],
   ['rng-bright', 'val-bright', 'brightness', (v) => `${Math.round(v * 100)}%`],
   ['rng-mix', 'val-mix', 'mix', (v) => `${Math.round(v * 100)}%`],
@@ -359,6 +365,7 @@ function syncUIFromParams() {
     b.classList.toggle('is-active', active);
     b.setAttribute('aria-pressed', String(active));
   }
+  if (selBlendGeom) selBlendGeom.value = params.blendGeometry || 'none';
   if (selNorm) selNorm.value = params.normMode;
   for (const [id, valId, key, fmt] of rangeBindings) {
     const inp = document.getElementById(id);
@@ -476,10 +483,23 @@ btnLoop.addEventListener('click', async () => {
 
 let activeSlot = 'A';
 const abSnapshots = { A: { ...params }, B: { ...params, geometry: 'plate', material: 'glass', durationSec: 2.4, brightness: 0.9, resonance: 1.3 } };
+selBlendGeom?.addEventListener('change', () => {
+  params.blendGeometry = selBlendGeom.value;
+  if (params.blendGeometry !== 'none' && params.morph < 0.05) {
+    params.morph = 0.5;
+    syncUIFromParams();
+  }
+  scheduleRegenerate();
+});
+
 btnRandBody?.addEventListener('click', () => {
   const geoms = ['cavity', 'plate', 'membrane', 'tube'];
   const mats = ['wood', 'glass', 'brass', 'stone', 'ceramic'];
   params.geometry = geoms[Math.floor(Math.random() * geoms.length)];
+  const otherGeoms = geoms.filter((g) => g !== params.geometry);
+  params.blendGeometry = otherGeoms[Math.floor(Math.random() * otherGeoms.length)];
+  params.morph = Number((0.2 + Math.random() * 0.65).toFixed(2));
+  params.abstraction = Number((0.25 + Math.random() * 0.75).toFixed(2));
   params.material = mats[Math.floor(Math.random() * mats.length)];
   params.dimX = Number((0.4 + Math.random() * 3.0).toFixed(1));
   params.dimY = Number((0.4 + Math.random() * 2.6).toFixed(1));

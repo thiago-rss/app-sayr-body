@@ -56,6 +56,15 @@
             <button type="button" data-mat="stone">Pedra</button>
             <button type="button" data-mat="ceramic">Cerâmica</button>
           </div>
+          <div class="row-wrap">
+            <select id="sel-blend-geom" aria-label="Mesclar com segunda geometria">
+              <option value="none">Mescla: Pura (Sem Híbrido)</option>
+              <option value="cavity">Mesclar com Cavidade</option>
+              <option value="plate">Mesclar com Placa</option>
+              <option value="membrane">Mesclar com Membrana</option>
+              <option value="tube">Mesclar com Tubo</option>
+            </select>
+          </div>
         </section>
 
         <section class="dream-pod">
@@ -111,6 +120,8 @@
           <label class="dream-knob is-micro" data-label="Eixo X"><strong id="val-x">1.2m</strong><input id="rng-x" type="range" min="0.2" max="4.0" step="0.1" value="1.2" /><span class="knob-label">Eixo X</span></label>
           <label class="dream-knob is-micro" data-label="Eixo Y"><strong id="val-y">0.8m</strong><input id="rng-y" type="range" min="0.2" max="4.0" step="0.1" value="0.8" /><span class="knob-label">Eixo Y</span></label>
           <label class="dream-knob is-micro" data-label="Eixo Z"><strong id="val-z">0.5m</strong><input id="rng-z" type="range" min="0.2" max="4.0" step="0.1" value="0.5" /><span class="knob-label">Eixo Z</span></label>
+          <label class="dream-knob is-micro" data-label="Mescla"><strong id="val-morph">0%</strong><input id="rng-morph" type="range" min="0" max="1" step="0.02" value="0" /><span class="knob-label">Mescla</span></label>
+          <label class="dream-knob is-micro" data-label="Abstração"><strong id="val-abstract">0%</strong><input id="rng-abstract" type="range" min="0" max="1" step="0.02" value="0" /><span class="knob-label">Abstração</span></label>
           <button id="btn-view-mode" type="button">Vista 3D</button>
           <button id="btn-ab-slot" type="button">A/B</button>
           <button id="btn-reverse-ir" type="button">⇄ Rev</button>
