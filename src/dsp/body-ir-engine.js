@@ -205,6 +205,7 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
 
   if (modalGain > 0.001) {
     const twoPi = 2 * Math.PI;
+    const absAmt = Math.max(0, Math.min(1, Number(abstraction) || 0));
     for (let m = 0; m < freqs.length; m++) {
       const f = freqs[m];
       if (f >= sampleRate * 0.44) continue;
@@ -219,6 +220,7 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
       const modeAmp = (1 / (1 + m * 0.14)) * (0.4 + brightness * 0.9) * spectralSlope * modalGain * 0.45;
       const panL = m % 2 === 0 ? 0.85 : 0.48;
       const panR = m % 2 === 0 ? 0.48 : 0.85;
+      const shimmerRate = (twoPi * (1.8 + m * 0.73)) / sampleRate;
 
       let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
       for (let i = 0; i < numFrames; i++) {
@@ -226,8 +228,16 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
         const y0 = nb0 * (x0 - x2) - a1 * y1 - a2 * y2;
         x2 = x1; x1 = x0;
         y2 = y1; y1 = y0;
-        outL[i] += y0 * modeAmp * panL;
-        outR[i] += y0 * modeAmp * panR;
+        if (absAmt > 0.001) {
+          const ph = i * shimmerRate + m * 1.13;
+          const modL = 1 + absAmt * 0.28 * Math.sin(ph);
+          const modR = 1 + absAmt * 0.28 * Math.cos(ph * 1.17);
+          outL[i] += y0 * modeAmp * panL * modL;
+          outR[i] += y0 * modeAmp * panR * modR;
+        } else {
+          outL[i] += y0 * modeAmp * panL;
+          outR[i] += y0 * modeAmp * panR;
+        }
       }
     }
   }

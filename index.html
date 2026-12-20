@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self';" />
-  <title>Sayr Body — Relicário Acústico 3D</title>
+  <title>Sayr Body — Relicário Não-Euclidiano</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="src/styles.css" />
@@ -15,17 +15,17 @@
       <div class="brand-cluster">
         <span id="brand-rosette" class="brand-rosette"></span>
         <div class="brand-titles">
-          <span class="brand-kicker">SAYR STUDIO · DREAM MATTER</span>
+          <span class="brand-kicker">SAYR STUDIO · NON-EUCLIDEAN RELIC</span>
           <span class="brand-name">Sayr Body</span>
         </div>
-        <span id="status-pill" class="status-pill">Relicário Pronto</span>
+        <span id="status-pill" class="status-pill">Relicário em Repouso</span>
       </div>
       <div class="transport-cluster">
         <div class="vu-dual" aria-label="Nível Entrada e Saída">
           <div class="vu-meter"><div id="vu-in" class="vu-fill"></div></div>
           <div class="vu-meter"><div id="vu-out" class="vu-fill"></div></div>
         </div>
-        <button id="btn-audio-toggle" type="button" class="btn-primary">▶ Ativar Câmara</button>
+        <button id="btn-audio-toggle" type="button" class="btn-primary">▶ Despertar Câmara</button>
         <button id="btn-bypass" type="button" class="btn-sigil">Bypass</button>
         <button id="btn-export" type="button" class="btn-sigil">Exportar IR</button>
       </div>
@@ -42,51 +42,51 @@
       <!-- LEFT RELIC RAIL -->
       <aside class="body-rail">
         <section class="dream-pod">
-          <div class="pod-title"><span>Forma &amp; Alquimia</span></div>
-          <div id="geom-pills" class="chip-group" role="group" aria-label="Geometria acústica">
-            <button type="button" data-geom="cavity" class="is-active">Cavidade</button>
-            <button type="button" data-geom="plate">Placa</button>
-            <button type="button" data-geom="membrane">Membrana</button>
-            <button type="button" data-geom="tube">Tubo</button>
+          <div class="pod-title"><span>Entidade &amp; Matéria</span></div>
+          <div id="geom-pills" class="chip-group" role="group" aria-label="Topologia do relicário">
+            <button type="button" data-geom="cavity" class="is-active">Monólito</button>
+            <button type="button" data-geom="plate">Möbius</button>
+            <button type="button" data-geom="membrane">Medusa</button>
+            <button type="button" data-geom="tube">Vórtice</button>
           </div>
-          <div id="mat-pills" class="chip-group" role="group" aria-label="Material acústico">
-            <button type="button" data-mat="wood" class="is-active">Madeira</button>
-            <button type="button" data-mat="glass">Vidro</button>
-            <button type="button" data-mat="brass">Latão</button>
-            <button type="button" data-mat="stone">Pedra</button>
-            <button type="button" data-mat="ceramic">Cerâmica</button>
+          <div id="mat-pills" class="chip-group" role="group" aria-label="Matéria cósmica">
+            <button type="button" data-mat="wood" class="is-active">Cedro Astral</button>
+            <button type="button" data-mat="glass">Cristal Vazio</button>
+            <button type="button" data-mat="brass">Oricalco</button>
+            <button type="button" data-mat="stone">Obsidiana</button>
+            <button type="button" data-mat="ceramic">Âmbar Fóssil</button>
           </div>
           <div class="row-wrap">
-            <select id="sel-blend-geom" aria-label="Mesclar com segunda geometria">
-              <option value="none">Mescla: Pura (Sem Híbrido)</option>
-              <option value="cavity">Mesclar com Cavidade</option>
-              <option value="plate">Mesclar com Placa</option>
-              <option value="membrane">Mesclar com Membrana</option>
-              <option value="tube">Mesclar com Tubo</option>
+            <select id="sel-blend-geom" aria-label="Fusão quimérica com segunda topologia">
+              <option value="none">Quimera: Forma Pura</option>
+              <option value="cavity">Fundir: Monólito Abissal</option>
+              <option value="plate">Fundir: Lâmina de Möbius</option>
+              <option value="membrane">Fundir: Medusa Etérea</option>
+              <option value="tube">Fundir: Vórtice de Klein</option>
             </select>
           </div>
         </section>
 
         <section class="dream-pod">
-          <div class="pod-title"><span>Excitador Direto</span></div>
+          <div class="pod-title"><span>Invocação &amp; Pulso</span></div>
           <div class="exciter-pads">
-            <button id="btn-audition-pluck" type="button">✦ Pluck</button>
-            <button id="btn-audition-dirac" type="button">⚡ Dirac</button>
-            <button id="btn-audition-noise" type="button">≋ Ruído</button>
-            <button id="btn-loop" type="button">↻ Loop</button>
-            <button id="btn-mic" type="button">● Mic</button>
-            <button id="btn-stop-sample" type="button">■ Parar</button>
+            <button id="btn-audition-pluck" type="button">✦ Pulso</button>
+            <button id="btn-audition-dirac" type="button">⚡ Singul.</button>
+            <button id="btn-audition-noise" type="button">≋ Éter</button>
+            <button id="btn-loop" type="button">↻ Ritual</button>
+            <button id="btn-mic" type="button">● Portal</button>
+            <button id="btn-stop-sample" type="button">■ Selar</button>
           </div>
           <div class="row-wrap">
-            <select id="sel-demo-preset" aria-label="Presets de demonstração">
-              <option value="">Receitas Oníricas…</option>
-              <option value="wood-box">Caixa de Madeira (Oud Cedro)</option>
-              <option value="glass-halo">Câmara de Vidro &amp; Halo</option>
-              <option value="brass-cathedral">Catedral de Latão (Longa)</option>
-              <option value="percussive-membrane">Membrana Percussiva Seca</option>
+            <select id="sel-demo-preset" aria-label="Artefatos de demonstração">
+              <option value="">Artefatos Cósmicos…</option>
+              <option value="wood-box">Santuário de Cedro Astral</option>
+              <option value="glass-halo">Halo do Cristal do Vazio</option>
+              <option value="brass-cathedral">Catedral de Oricalco</option>
+              <option value="percussive-membrane">Tímpano da Medusa Abissal</option>
             </select>
-            <select id="sel-dry-sample" aria-label="Amostras secas WAV de teste">
-              <option value="">Amostra Seca .WAV…</option>
+            <select id="sel-dry-sample" aria-label="Sinais de teste .WAV">
+              <option value="">Sinal de Invocação .WAV…</option>
               <option value="dry-oud-riff.wav">WAV: Corda Dedilhada</option>
               <option value="dry-percussion.wav">WAV: Percussão Curta</option>
               <option value="dry-transient-clicks.wav">WAV: Transientes (RT60)</option>
@@ -95,65 +95,65 @@
         </section>
 
         <section class="dream-pod">
-          <div class="pod-title"><span>Corpo Modal</span></div>
+          <div class="pod-title"><span>Núcleo Ressonante</span></div>
           <div class="knob-grid-3">
             <label class="dream-knob is-mini" data-label="Ressonância"><strong id="val-res">1.00</strong><input id="rng-res" type="range" min="0" max="2" step="0.05" value="1.0" /><span class="knob-label">Resson.</span></label>
-            <label class="dream-knob is-mini" data-label="Amortecimento"><strong id="val-damp">0.35</strong><input id="rng-damp" type="range" min="0.05" max="0.95" step="0.01" value="0.35" /><span class="knob-label">Damp</span></label>
-            <label class="dream-knob is-mini" data-label="Brilho"><strong id="val-bright">0.65</strong><input id="rng-bright" type="range" min="0.1" max="1.0" step="0.01" value="0.65" /><span class="knob-label">Brilho</span></label>
+            <label class="dream-knob is-mini" data-label="Entropia"><strong id="val-damp">0.35</strong><input id="rng-damp" type="range" min="0.05" max="0.95" step="0.01" value="0.35" /><span class="knob-label">Entropia</span></label>
+            <label class="dream-knob is-mini" data-label="Luminescência"><strong id="val-bright">0.65</strong><input id="rng-bright" type="range" min="0.1" max="1.0" step="0.01" value="0.65" /><span class="knob-label">Luminesc.</span></label>
           </div>
         </section>
       </aside>
 
       <!-- CENTER 3D CHAMBER -->
       <section class="body-chamber">
-        <div class="recipe-hud" aria-label="Receitas em 1 clique">
-          <span class="recipe-hud-tag">✦ Relicários</span>
-          <button type="button" class="recipe-chip" data-quick-demo="wood-box">Oud Cedro</button>
-          <button type="button" class="recipe-chip" data-quick-demo="glass-halo">Vidro &amp; Halo</button>
-          <button type="button" class="recipe-chip" data-quick-demo="brass-cathedral">Catedral Latão</button>
-          <button type="button" class="recipe-chip" data-quick-demo="percussive-membrane">Membrana</button>
+        <div class="recipe-hud" aria-label="Artefatos em 1 clique">
+          <span class="recipe-hud-tag">✦ Artefatos</span>
+          <button type="button" class="recipe-chip" data-quick-demo="wood-box">Cedro Astral</button>
+          <button type="button" class="recipe-chip" data-quick-demo="glass-halo">Halo do Vazio</button>
+          <button type="button" class="recipe-chip" data-quick-demo="brass-cathedral">Oricalco</button>
+          <button type="button" class="recipe-chip" data-quick-demo="percussive-membrane">Medusa</button>
         </div>
 
-        <div class="body-canvas-wrap"><canvas id="primary-canvas" aria-label="Câmara acústica 3D do Sayr Body"></canvas></div>
+        <div class="body-canvas-wrap"><canvas id="primary-canvas" aria-label="Câmara não-euclidiana 3D do Sayr Body"></canvas></div>
 
         <div class="body-axis-dock">
-          <label class="dream-knob is-micro" data-label="Eixo X"><strong id="val-x">1.2m</strong><input id="rng-x" type="range" min="0.2" max="4.0" step="0.1" value="1.2" /><span class="knob-label">Eixo X</span></label>
-          <label class="dream-knob is-micro" data-label="Eixo Y"><strong id="val-y">0.8m</strong><input id="rng-y" type="range" min="0.2" max="4.0" step="0.1" value="0.8" /><span class="knob-label">Eixo Y</span></label>
-          <label class="dream-knob is-micro" data-label="Eixo Z"><strong id="val-z">0.5m</strong><input id="rng-z" type="range" min="0.2" max="4.0" step="0.1" value="0.5" /><span class="knob-label">Eixo Z</span></label>
-          <label class="dream-knob is-micro" data-label="Mescla"><strong id="val-morph">0%</strong><input id="rng-morph" type="range" min="0" max="1" step="0.02" value="0" /><span class="knob-label">Mescla</span></label>
-          <label class="dream-knob is-micro" data-label="Abstração"><strong id="val-abstract">0%</strong><input id="rng-abstract" type="range" min="0" max="1" step="0.02" value="0" /><span class="knob-label">Abstração</span></label>
+          <label class="dream-knob is-micro" data-label="Dimensão X"><strong id="val-x">1.2m</strong><input id="rng-x" type="range" min="0.2" max="4.0" step="0.1" value="1.2" /><span class="knob-label">Dim X</span></label>
+          <label class="dream-knob is-micro" data-label="Dimensão Y"><strong id="val-y">0.8m</strong><input id="rng-y" type="range" min="0.2" max="4.0" step="0.1" value="0.8" /><span class="knob-label">Dim Y</span></label>
+          <label class="dream-knob is-micro" data-label="Dimensão Z"><strong id="val-z">0.5m</strong><input id="rng-z" type="range" min="0.2" max="4.0" step="0.1" value="0.5" /><span class="knob-label">Dim Z</span></label>
+          <label class="dream-knob is-micro" data-label="Quimera"><strong id="val-morph">0%</strong><input id="rng-morph" type="range" min="0" max="1" step="0.02" value="0" /><span class="knob-label">Quimera</span></label>
+          <label class="dream-knob is-micro" data-label="Anomalia"><strong id="val-abstract">0%</strong><input id="rng-abstract" type="range" min="0" max="1" step="0.02" value="0" /><span class="knob-label">Anomalia</span></label>
           <button id="btn-view-mode" type="button">Vista 3D</button>
           <button id="btn-ab-slot" type="button">A/B</button>
-          <button id="btn-reverse-ir" type="button">⇄ Rev</button>
+          <button id="btn-reverse-ir" type="button">⇄ Tempo</button>
           <button id="btn-invert-phase" type="button">Ø Fase</button>
-          <button id="btn-rand-body" type="button">✦ Mutar</button>
+          <button id="btn-rand-body" type="button">✦ Transmutar</button>
         </div>
       </section>
 
       <!-- RIGHT SPACE RAIL -->
       <aside class="body-rail">
         <section class="dream-pod">
-          <div class="pod-title"><span>Macro Espacial</span></div>
+          <div class="pod-title"><span>Campo Dimensional</span></div>
           <div class="knob-grid-2">
-            <label class="dream-knob is-hero" data-label="Dry / Wet"><strong id="val-wet">85%</strong><input id="rng-wet" type="range" min="0" max="1" step="0.01" value="0.85" /><span class="knob-label">Dry / Wet</span></label>
-            <label class="dream-knob is-hero" data-label="RT60 Duração"><strong id="val-dur">1.6s</strong><input id="rng-dur" type="range" min="0.2" max="6.0" step="0.1" value="1.6" /><span class="knob-label">RT60 (s)</span></label>
+            <label class="dream-knob is-hero" data-label="Imersão"><strong id="val-wet">85%</strong><input id="rng-wet" type="range" min="0" max="1" step="0.01" value="0.85" /><span class="knob-label">Imersão</span></label>
+            <label class="dream-knob is-hero" data-label="Horizonte RT60"><strong id="val-dur">1.6s</strong><input id="rng-dur" type="range" min="0.2" max="6.0" step="0.1" value="1.6" /><span class="knob-label">Horizonte</span></label>
           </div>
         </section>
 
         <section class="dream-pod">
-          <div class="pod-title"><span>Escultura Acústica</span></div>
+          <div class="pod-title"><span>Distorção &amp; Dobra</span></div>
           <div class="knob-grid-3">
-            <label class="dream-knob is-mini" data-label="Predelay"><strong id="val-predelay">0ms</strong><input id="rng-predelay" type="range" min="0" max="80" step="2" value="0" /><span class="knob-label">Predelay</span></label>
-            <label class="dream-knob is-mini" data-label="Largura"><strong id="val-width">85%</strong><input id="rng-width" type="range" min="0" max="1.2" step="0.05" value="0.85" /><span class="knob-label">Largura</span></label>
-            <label class="dream-knob is-mini" data-label="Tilt EQ"><strong id="val-tilt">0dB</strong><input id="rng-tilt" type="range" min="-6" max="6" step="0.5" value="0" /><span class="knob-label">Tilt EQ</span></label>
-            <label class="dream-knob is-mini" data-label="Low Cut"><strong id="val-lowcut">20Hz</strong><input id="rng-lowcut" type="range" min="20" max="400" step="10" value="20" /><span class="knob-label">Low Cut</span></label>
-            <label class="dream-knob is-mini" data-label="Mix IR"><strong id="val-mix">45%</strong><input id="rng-mix" type="range" min="0" max="1" step="0.01" value="0.45" /><span class="knob-label">Difusão</span></label>
-            <label class="dream-knob is-mini" data-label="Trim"><strong id="val-trim">0dB</strong><input id="rng-trim" type="range" min="-12" max="6" step="0.5" value="0" /><span class="knob-label">Trim</span></label>
+            <label class="dream-knob is-mini" data-label="Eco Inicial"><strong id="val-predelay">0ms</strong><input id="rng-predelay" type="range" min="0" max="80" step="2" value="0" /><span class="knob-label">Eco Inic.</span></label>
+            <label class="dream-knob is-mini" data-label="Abertura"><strong id="val-width">85%</strong><input id="rng-width" type="range" min="0" max="1.2" step="0.05" value="0.85" /><span class="knob-label">Abertura</span></label>
+            <label class="dream-knob is-mini" data-label="Inclinação"><strong id="val-tilt">0dB</strong><input id="rng-tilt" type="range" min="-6" max="6" step="0.5" value="0" /><span class="knob-label">Tilt EQ</span></label>
+            <label class="dream-knob is-mini" data-label="Sub-Corte"><strong id="val-lowcut">20Hz</strong><input id="rng-lowcut" type="range" min="20" max="400" step="10" value="20" /><span class="knob-label">Sub-Corte</span></label>
+            <label class="dream-knob is-mini" data-label="Nebulosa"><strong id="val-mix">45%</strong><input id="rng-mix" type="range" min="0" max="1" step="0.01" value="0.45" /><span class="knob-label">Nebulosa</span></label>
+            <label class="dream-knob is-mini" data-label="Ganho"><strong id="val-trim">0dB</strong><input id="rng-trim" type="range" min="-12" max="6" step="0.5" value="0" /><span class="knob-label">Ganho</span></label>
           </div>
         </section>
 
         <section class="dream-pod">
-          <div class="pod-title"><span>Laboratório IR</span></div>
+          <div class="pod-title"><span>Arquivo do Relicário</span></div>
           <button type="button" class="btn-sigil" data-drawer-toggle="drawer-body-io">✦ Opções IR, Áudio &amp; Pack</button>
         </section>
       </aside>
@@ -162,7 +162,7 @@
 
   <aside id="drawer-body-io" class="dream-drawer" hidden>
     <div class="pop-head">
-      <span class="pop-title">✦ Laboratório IR &amp; .sayrpack</span>
+      <span class="pop-title">✦ Arquivo do Relicário &amp; .sayrpack</span>
       <button type="button" class="icon-btn-sm" data-drawer-close aria-label="Fechar">×</button>
     </div>
     <div class="row-wrap">
@@ -176,7 +176,7 @@
       </select>
     </div>
     <div class="row-wrap">
-      <label class="file-btn">Carregar Áudio Seco…<input id="inp-dry-audio" type="file" accept="audio/*,.wav,.mp3" hidden /></label>
+      <label class="file-btn">Carregar Sinal .WAV…<input id="inp-dry-audio" type="file" accept="audio/*,.wav,.mp3" hidden /></label>
       <button id="btn-export-pack" type="button">Salvar .sayrpack</button>
       <label class="file-btn">Abrir .sayrpack<input id="inp-sayrpack" type="file" accept=".sayrpack,.json" hidden /></label>
     </div>
