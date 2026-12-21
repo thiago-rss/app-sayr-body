@@ -881,6 +881,16 @@ mountWave4SuiteBridge({
     });
     setStatus('IR WAV 24-bit + SFZ + .sayrinst exportados');
   },
+  onClockTick: (tick) => {
+    if (tick.playing && tick.isQuarter && typeof tick.bpm === 'number' && params.predelayMs > 0) {
+      const sixteenthMs = Math.round(Math.max(5, Math.min(180, (60000 / tick.bpm) / 4)));
+      if (Math.abs(params.predelayMs - sixteenthMs) > 2) {
+        params.predelayMs = sixteenthMs;
+        syncUIFromParams();
+        scheduleRegenerate();
+      }
+    }
+  },
   onMacroXY: (msg) => {
     if (typeof msg.x === 'number') {
       params.abstraction = Math.max(0, Math.min(1, msg.x));
