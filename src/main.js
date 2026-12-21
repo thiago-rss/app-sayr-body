@@ -917,10 +917,12 @@ mountWave4SuiteBridge({
           ? params.tuningTableHz[Math.max(0, Math.min(127, ev.note))]
           : 440 * Math.pow(2, (ev.note - 69) / 12);
         params.dimX = Number(Math.max(0.25, Math.min(3.8, 340 / Math.max(80, freq))).toFixed(2));
+        syncUIFromParams();
         pushLiveModalParams();
         workletNode?.port.postMessage({ type: 'trigger', exciter: 'pluck' });
       } else if (ev.kind === 'cc' && (ev.cc === 1 || ev.cc === 74)) {
         params.bowAmount = Math.max(0, Math.min(1, ev.value || 0));
+        syncBodyV2Controls();
         workletNode?.port.postMessage({ type: 'setContinuous', bowAmount: params.bowAmount });
       }
     }
