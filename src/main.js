@@ -1,7 +1,7 @@
 import { initSayrShell } from './ui/sayr-shell.js';
 import { encodeWavArrayBufferFromChannels, triggerBlobDownload } from './core/wav-encoder.js';
 import { MasterWavRecorder, SayrSyncBridge, mountStudioPerformanceBar } from './core/sayr-studio-bridge.js';
-import { Binaural3DStage, LiveAudioInput, exportSfzBundle, mountWave4SuiteBridge } from './core/sayr-wave4-engine.js';
+import { Binaural3DStage, LiveAudioInput, exportSfzBundle, mountWave4SuiteBridge, quantizeFreqToScalaTable } from './core/sayr-wave4-engine.js';
 import { synthesizeBodyIRChannels, computeModalFrequencies, MATERIAL_PROFILES } from './dsp/body-ir-engine.js';
 import { BODY_DEMO_PRESETS } from './dsp/body-demo-presets.js';
 import { BodyCanvasView } from './ui/body-canvas.js';
@@ -56,7 +56,10 @@ const params = {
   chimeraLfo: 0,
   freeze: false,
   normalize: true,
-  normMode: 'rms'
+  normMode: 'rms',
+  tuningTableHz: null,
+  tuningRefHz: 440,
+  tuningName: null
 };
 
 let audioCtx = null;
@@ -158,7 +161,11 @@ function restoreSession() {
 
 function pushLiveModalParams() {
   if (!workletNode) return;
-  const freqs = computeModalFrequencies(params);
+  let freqs = computeModalFrequencies(params);
+  if (Array.isArray(params.tuningTableHz) && params.tuningTableHz.length === 128) {
+    const scaleRatio = (params.tuningRefHz || 440) / 440;
+    freqs = freqs.map((f) => quantizeFreqToScalaTable(f * scaleRatio, params.tuningTableHz));
+  }
   const mat = MATERIAL_PROFILES[params.material] || MATERIAL_PROFILES.wood;
   workletNode.port.postMessage({
     type: 'setBody',
@@ -892,5 +899,30 @@ mountWave4SuiteBridge({
   },
   onThemeSync: (themeId) => {
     document.documentElement.dataset.theme = themeId;
+  },
+  onTuningSync: (msg) => {
+    if (Array.isArray(msg.tableHz) && msg.tableHz.length === 128) {
+      params.tuningTableHz = msg.tableHz;
+      params.tuningRefHz = msg.refHz || 440;
+      params.tuningName = msg.name || 'Scala';
+      pushLiveModalParams();
+      setStatus(`Relíquia afinada: ${params.tuningName}`);
+    }
+  },
+  onBleMidi: async (events) => {
+    await ensureAudio();
+    for (const ev of events) {
+      if (ev.kind === 'noteon') {
+        const freq = Array.isArray(params.tuningTableHz)
+          ? params.tuningTableHz[Math.max(0, Math.min(127, ev.note))]
+          : 440 * Math.pow(2, (ev.note - 69) / 12);
+        params.dimX = Number(Math.max(0.25, Math.min(3.8, 340 / Math.max(80, freq))).toFixed(2));
+        pushLiveModalParams();
+        workletNode?.port.postMessage({ type: 'trigger', exciter: 'pluck' });
+      } else if (ev.kind === 'cc' && (ev.cc === 1 || ev.cc === 74)) {
+        params.bowAmount = Math.max(0, Math.min(1, ev.value || 0));
+        workletNode?.port.postMessage({ type: 'setContinuous', bowAmount: params.bowAmount });
+      }
+    }
   }
 });
