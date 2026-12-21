@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'sayr-body-';
-const CACHE_NAME = 'sayr-body-v18';
+const CACHE_NAME = 'sayr-body-v20';
 const PRECACHE_URLS = [
   './',
   './index.html',
@@ -15,7 +15,9 @@ const PRECACHE_URLS = [
   './src/dsp/body-ir-engine.js',
   './src/dsp/body-demo-presets.js',
   './src/dsp/sayr-body-processor.js',
-  './src/ui/body-canvas.js'
+  './src/ui/body-canvas.js',
+  './src/core/sayr-studio-bridge.js',
+  './src/dsp/master-recorder-worklet.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -194,6 +194,8 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
     drive = 0,
     modulation = 0,
     swell = 0,
+    srcX = 0,
+    lisX = 0,
     normalize = true,
     normMode = 'rms'
   } = params;
@@ -432,6 +434,23 @@ export function synthesizeBodyIRChannels(params = {}, sampleRate = 48000) {
       const env = u * u * (3 - 2 * u);
       outL[i] *= env;
       outR[i] *= env;
+    }
+  }
+
+  // v2.0 Spatial Emitter/Listener ITD & ILD (neutral when srcX === lisX)
+  const spatialDelta = Math.max(-1, Math.min(1, (Number(srcX) || 0) - (Number(lisX) || 0)));
+  if (Math.abs(spatialDelta) > 0.01) {
+    const itdFrames = Math.min(Math.floor(sampleRate * 0.0022), Math.floor(Math.abs(spatialDelta) * sampleRate * 0.0018));
+    const ildL = spatialDelta < 0 ? 1.0 : Math.max(0.55, 1.0 - spatialDelta * 0.38);
+    const ildR = spatialDelta > 0 ? 1.0 : Math.max(0.55, 1.0 + spatialDelta * 0.38);
+    if (spatialDelta > 0 && itdFrames > 0) {
+      for (let i = numFrames - 1; i >= itdFrames; i--) outL[i] = outL[i - itdFrames] * ildL;
+      outL.fill(0, 0, itdFrames);
+      for (let i = 0; i < numFrames; i++) outR[i] *= ildR;
+    } else if (spatialDelta < 0 && itdFrames > 0) {
+      for (let i = numFrames - 1; i >= itdFrames; i--) outR[i] = outR[i - itdFrames] * ildR;
+      outR.fill(0, 0, itdFrames);
+      for (let i = 0; i < numFrames; i++) outL[i] *= ildL;
     }
   }
 

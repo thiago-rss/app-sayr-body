@@ -1,5 +1,6 @@
 import { initSayrShell } from './ui/sayr-shell.js';
 import { encodeWavArrayBufferFromChannels, triggerBlobDownload } from './core/wav-encoder.js';
+import { MasterWavRecorder, SayrSyncBridge, mountStudioPerformanceBar } from './core/sayr-studio-bridge.js';
 import { synthesizeBodyIRChannels, computeModalFrequencies, MATERIAL_PROFILES } from './dsp/body-ir-engine.js';
 import { BODY_DEMO_PRESETS } from './dsp/body-demo-presets.js';
 import { BodyCanvasView } from './ui/body-canvas.js';
@@ -16,7 +17,9 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-const syncChannel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('sayr-sync-v1') : null;
+const syncBridge = new SayrSyncBridge(APP_SLUG);
+const syncChannel = syncBridge.channel;
+const masterRecorder = new MasterWavRecorder(APP_SLUG);
 
 const params = {
   geometry: 'cavity',
@@ -44,6 +47,11 @@ const params = {
   drive: 0,
   modulation: 0,
   swell: 0,
+  srcX: 0,
+  lisX: 0,
+  bowAmount: 0,
+  chimeraLfo: 0,
+  freeze: false,
   normalize: true,
   normMode: 'rms'
 };
@@ -286,6 +294,7 @@ async function ensureAudio() {
       wetGain.connect(masterGain);
       masterGain.connect(wetAnalyser);
       masterGain.connect(audioCtx.destination);
+      await masterRecorder.attach(audioCtx, masterGain);
 
       pushLiveModalParams();
       if (currentIRData && currentIRData.sampleRate === audioCtx.sampleRate) {
@@ -363,7 +372,8 @@ const rangeBindings = [
   ['rng-dispersion', 'val-dispersion', 'dispersion', (v) => `${Math.round(v * 100)}%`],
   ['rng-drive', 'val-drive', 'drive', (v) => `${Math.round(v * 100)}%`],
   ['rng-modulation', 'val-modulation', 'modulation', (v) => `${Math.round(v * 100)}%`],
-  ['rng-swell', 'val-swell', 'swell', (v) => `${Math.round(v * 100)}%`]
+  ['rng-swell', 'val-swell', 'swell', (v) => `${Math.round(v * 100)}%`],
+  ['rng-srcx', 'val-srcx', 'srcX', (v) => v === 0 ? 'C' : (v > 0 ? `R${Math.round(v * 100)}` : `L${Math.round(-v * 100)}`)]
 ];
 
 function syncUIFromParams() {
@@ -421,8 +431,21 @@ async function applyDemoPreset(presetId) {
     predelayMs: preset.predelayMs,
     stereoWidth: preset.stereoWidth,
     tiltDb: preset.tiltDb,
+    shimmer: preset.shimmer ?? 0,
+    combDepth: preset.combDepth ?? 0,
+    dispersion: preset.dispersion ?? 0,
+    drive: preset.drive ?? 0,
+    modulation: preset.modulation ?? 0,
+    swell: preset.swell ?? 0,
+    blendGeometry: preset.blendGeometry ?? 'none',
+    morph: preset.morph ?? 0,
+    abstraction: preset.abstraction ?? 0,
+    reverseIr: Boolean(preset.reverseIr),
+    bowAmount: preset.bowAmount ?? 0,
+    chimeraLfo: preset.chimeraLfo ?? 0,
     normMode: 'rms'
   });
+  syncBodyV2Controls();
   syncUIFromParams();
   await ensureAudio();
   await regenerateIR();
@@ -700,3 +723,105 @@ regenerateIR();
 console.info(`[${APP_SLUG}] v1.0.0 standalone pronto.`);
 
 initSayrShell();
+
+// v2.0.0 Bow Exciter, Spectral Freeze, Chimera LFO + Studio Performance Bar & Cross-App Audio Bridge
+const rngBow = document.getElementById('rng-bow');
+const valBow = document.getElementById('val-bow');
+const rngChimeraLfo = document.getElementById('rng-chimera-lfo');
+const valChimeraLfo = document.getElementById('val-chimera-lfo');
+const btnBodyFreeze = document.getElementById('btn-body-freeze');
+
+function syncBodyV2Controls() {
+  if (rngBow && valBow) { rngBow.value = String(params.bowAmount); valBow.textContent = `${Math.round(params.bowAmount * 100)}%`; }
+  if (rngChimeraLfo && valChimeraLfo) { rngChimeraLfo.value = String(params.chimeraLfo); valChimeraLfo.textContent = `${Math.round(params.chimeraLfo * 100)}%`; }
+  if (btnBodyFreeze) btnBodyFreeze.classList.toggle('is-active', Boolean(params.freeze));
+  workletNode?.port.postMessage({ type: 'setContinuous', bowAmount: params.bowAmount, freeze: Boolean(params.freeze) });
+}
+
+rngBow?.addEventListener('input', async () => {
+  await ensureAudio();
+  params.bowAmount = Number(rngBow.value);
+  if (valBow) valBow.textContent = `${Math.round(params.bowAmount * 100)}%`;
+  workletNode?.port.postMessage({ type: 'setContinuous', bowAmount: params.bowAmount });
+});
+
+rngChimeraLfo?.addEventListener('input', () => {
+  params.chimeraLfo = Number(rngChimeraLfo.value);
+  if (valChimeraLfo) valChimeraLfo.textContent = `${Math.round(params.chimeraLfo * 100)}%`;
+});
+
+btnBodyFreeze?.addEventListener('click', async () => {
+  await ensureAudio();
+  params.freeze = !params.freeze;
+  btnBodyFreeze.classList.toggle('is-active', params.freeze);
+  workletNode?.port.postMessage({ type: 'setContinuous', freeze: params.freeze });
+  setStatus(params.freeze ? '❄ Ressonância Congelada' : 'Freeze liberado');
+});
+
+// Chimera LFO animation loop (breathes abstraction & live modal frequencies smoothly)
+let chimeraPhase = 0;
+setInterval(() => {
+  if (params.chimeraLfo > 0.02 && workletNode) {
+    chimeraPhase += 0.08 * (0.4 + params.chimeraLfo * 1.8);
+    const modAbs = Math.max(0, Math.min(1, params.abstraction + Math.sin(chimeraPhase) * params.chimeraLfo * 0.25));
+    const freqs = computeModalFrequencies({ ...params, abstraction: modAbs });
+    const mat = MATERIAL_PROFILES[params.material] || MATERIAL_PROFILES.wood;
+    workletNode.port.postMessage({
+      type: 'setBody',
+      freqs,
+      qScale: mat.qScale,
+      damping: params.damping,
+      brightness: params.brightness,
+      resonance: params.resonance
+    });
+  }
+}, 90);
+
+syncBridge.onCV((cv) => {
+  if (typeof cv.x === 'number') {
+    params.brightness = Math.max(0.1, Math.min(1.0, 0.2 + cv.x * 0.75));
+    pushLiveModalParams();
+  }
+  if (typeof cv.energy === 'number') {
+    params.resonance = Math.max(0.4, Math.min(2.0, 0.7 + cv.energy * 1.2));
+    pushLiveModalParams();
+  }
+});
+
+syncBridge.onAudioTransfer(async (msg) => {
+  await ensureAudio();
+  if (!currentIR) await regenerateIR();
+  const samples = new Float32Array(msg.samples);
+  const buf = audioCtx.createBuffer(1, samples.length, msg.sampleRate || audioCtx.sampleRate);
+  buf.copyToChannel(samples, 0);
+  await playExternalAudioBuffer(buf, msg.label || msg.source);
+});
+
+mountStudioPerformanceBar({
+  appSlug: APP_SLUG,
+  onStatus: setStatus,
+  captureSnapshot: () => ({ ...params, wetAmount, trimDb }),
+  applySnapshot: (snap) => {
+    Object.assign(params, snap);
+    if (typeof snap.wetAmount === 'number') { wetAmount = snap.wetAmount; if (rngWet) rngWet.value = String(wetAmount); if (valWet) valWet.textContent = `${Math.round(wetAmount * 100)}%`; }
+    if (typeof snap.trimDb === 'number') { trimDb = snap.trimDb; if (masterGain) masterGain.gain.value = Math.pow(10, trimDb / 20); }
+    syncUIFromParams();
+    syncBodyV2Controls();
+    scheduleRegenerate();
+  },
+  onToggleRecordWav: async () => {
+    await ensureAudio();
+    if (!masterRecorder.recording) {
+      masterRecorder.start();
+      setStatus('● Gravando WAV 24-bit…');
+      return true;
+    }
+    await masterRecorder.stop(true);
+    setStatus('WAV 24-bit exportado');
+    return false;
+  },
+  onToggleCvLink: (on) => {
+    syncBridge.setCvEnabled(on);
+    setStatus(on ? 'Link CV ativo (escutando Kinetix/Studio)' : 'Link CV desligado');
+  }
+});

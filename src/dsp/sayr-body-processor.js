@@ -39,6 +39,10 @@ class SayrBodyProcessor extends AudioWorkletProcessor {
 
     this.resonanceGain = 1.0;
     this.brightness = 0.65;
+    this.bowAmount = 0;
+    this.bowPink = [0, 0, 0];
+    this.freeze = false;
+    this.lastCfg = null;
     this.lpStateL = 0;
     this.lpStateR = 0;
     this.meterCounter = 0;
@@ -57,6 +61,7 @@ class SayrBodyProcessor extends AudioWorkletProcessor {
   }
 
   updateModes(cfg) {
+    this.lastCfg = { ...cfg };
     const freqs = Array.isArray(cfg.freqs) ? cfg.freqs : [];
     const qBase = Math.max(6, Math.min(90, Number(cfg.qScale) || 26));
     const damping = Math.max(0.05, Math.min(0.95, Number(cfg.damping) || 0.35));
@@ -68,7 +73,8 @@ class SayrBodyProcessor extends AudioWorkletProcessor {
     for (let m = 0; m < NUM_MODES; m++) {
       const f = Math.max(55, Math.min(sampleRate * 0.42, Number(freqs[m]) || (120 * (m + 1))));
       const w0 = (twoPi * f) / sampleRate;
-      const q = Math.max(5, qBase * (1.35 - damping * 0.9) / (1 + m * 0.06));
+      const freezeBoost = this.freeze ? 4.8 : 1.0;
+      const q = Math.max(5, qBase * freezeBoost * (1.35 - damping * 0.9) / (1 + m * 0.06));
       const alpha = Math.sin(w0) / (2 * q);
       const a0 = 1 + alpha;
       // Constant-0-dB-peak bandpass gives unmistakable resonant peaks
@@ -106,6 +112,14 @@ class SayrBodyProcessor extends AudioWorkletProcessor {
     if (msg.type === 'setLoop') {
       this.loopActive = Boolean(msg.active);
       this.loopTimer = 0;
+      return;
+    }
+    if (msg.type === 'setContinuous') {
+      if (typeof msg.bowAmount === 'number') this.bowAmount = Math.max(0, Math.min(1, msg.bowAmount));
+      if (typeof msg.freeze === 'boolean') {
+        this.freeze = msg.freeze;
+        if (this.lastCfg) this.updateModes(this.lastCfg);
+      }
       return;
     }
     if (msg.type === 'trigger') {
@@ -167,8 +181,16 @@ class SayrBodyProcessor extends AudioWorkletProcessor {
         this.remaining -= 1;
       }
 
-      const srcL = (inL ? inL[i] : 0) + exc;
-      const srcR = (inR ? inR[i] : (inL ? inL[i] : 0)) + exc;
+      let bowSig = 0;
+      if (this.bowAmount > 0.005) {
+        const w = Math.random() * 2 - 1;
+        this.bowPink[0] = 0.996 * this.bowPink[0] + w * 0.032;
+        this.bowPink[1] = 0.982 * this.bowPink[1] + w * 0.038;
+        this.bowPink[2] = 0.940 * this.bowPink[2] + w * 0.052;
+        bowSig = (this.bowPink[0] + this.bowPink[1] + this.bowPink[2]) * this.bowAmount * 0.28;
+      }
+      const srcL = (inL ? inL[i] : 0) + exc + bowSig;
+      const srcR = (inR ? inR[i] : (inL ? inL[i] : 0)) + exc + bowSig;
       dL[i] = srcL;
       if (dR !== dL) dR[i] = srcR;
 

@@ -1,6 +1,6 @@
 {
   "name": "app-sayr-body",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "description": "Sayr Body — Escultor de corpos acústicos e gerador de Impulse Responses (IR) standalone",
