@@ -33,7 +33,7 @@
       <div class="utility-cluster">
         <button id="btn-stage-focus" type="button" class="icon-btn" title="Modo Foco (F)" aria-label="Modo Foco"><svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button>
         <button id="btn-help-modal" type="button" class="icon-btn" title="Guia Rápido (?)" aria-label="Guia Rápido"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 2-2.5 2-2.5 4"/><circle cx="12" cy="17.2" r="0.6" fill="currentColor"/></svg></button>
-        <button id="btn-appearance" type="button" class="icon-btn" title="Galeria Visual · 16 Temas (T)" aria-label="Galeria Visual"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor"/></svg></button>
+        <button id="btn-appearance" type="button" class="icon-btn" title="Observatório Dream · 6 Temas (T)" aria-label="Galeria Visual"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="currentColor"/><circle cx="15" cy="10" r="1.2" fill="currentColor"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor"/></svg></button>
         <button id="btn-more-menu" type="button" class="icon-btn" title="Menu Unificado" aria-label="Menu Unificado"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="18" cy="12" r="1.5" fill="currentColor"/></svg></button>
       </div>
     </header>
@@ -41,7 +41,7 @@
     <main class="dream-workspace spatial-body">
       <!-- LEFT RELIC RAIL -->
       <aside class="body-rail">
-        <section class="dream-pod">
+        <section class="dream-pod pod-primary">
           <div class="pod-title"><span>Entidade &amp; Matéria</span></div>
           <div id="geom-pills" class="chip-group" role="group" aria-label="Topologia do relicário">
             <button type="button" data-geom="cavity" class="is-active">Monólito</button>
@@ -67,7 +67,7 @@
           </div>
         </section>
 
-        <section class="dream-pod">
+        <section class="dream-pod pod-primary">
           <div class="pod-title"><span>Invocação &amp; Pulso</span></div>
           <div class="exciter-pads">
             <button id="btn-audition-pluck" type="button">✦ Pulso</button>
@@ -102,7 +102,7 @@
           </div>
         </section>
 
-        <section class="dream-pod">
+        <section class="dream-pod pod-secondary pod-collapsible">
           <div class="pod-title"><span>Núcleo &amp; Arco Vivo</span><button id="btn-body-freeze" type="button" title="Congelar sustentação modal">❄ Freeze</button></div>
           <div class="knob-grid-3">
             <label class="dream-knob is-mini" data-label="Ressonância"><strong id="val-res">1.00</strong><input id="rng-res" type="range" min="0" max="2" step="0.05" value="1.0" /><span class="knob-label">Resson.</span></label>
@@ -143,7 +143,7 @@
 
       <!-- RIGHT SPACE RAIL -->
       <aside class="body-rail">
-        <section class="dream-pod">
+        <section class="dream-pod pod-primary">
           <div class="pod-title"><span>Campo Dimensional</span></div>
           <div class="knob-grid-2">
             <label class="dream-knob is-hero" data-label="Imersão"><strong id="val-wet">85%</strong><input id="rng-wet" type="range" min="0" max="1" step="0.01" value="0.85" /><span class="knob-label">Imersão</span></label>
@@ -151,7 +151,7 @@
           </div>
         </section>
 
-        <section class="dream-pod">
+        <section class="dream-pod pod-secondary pod-collapsible">
           <div class="pod-title"><span>Distorção &amp; Dobra</span></div>
           <div class="knob-grid-3">
             <label class="dream-knob is-mini" data-label="Eco Inicial"><strong id="val-predelay">0ms</strong><input id="rng-predelay" type="range" min="0" max="80" step="2" value="0" /><span class="knob-label">Eco Inic.</span></label>
@@ -163,7 +163,7 @@
           </div>
         </section>
 
-        <section class="dream-pod">
+        <section class="dream-pod pod-secondary pod-collapsible" data-collapsed="true">
           <div class="pod-title"><span>Alquimia Espectral</span></div>
           <div class="knob-grid-3">
             <label class="dream-knob is-mini" data-label="Shimmer Harmônico"><strong id="val-shimmer">0%</strong><input id="rng-shimmer" type="range" min="0" max="1" step="0.02" value="0" /><span class="knob-label">Shimmer</span></label>
@@ -175,7 +175,7 @@
           </div>
         </section>
 
-        <section class="dream-pod">
+        <section class="dream-pod pod-secondary">
           <div class="pod-title"><span>Arquivo do Relicário</span></div>
           <button type="button" class="btn-sigil" data-drawer-toggle="drawer-body-io">✦ Opções IR, Áudio &amp; Pack</button>
         </section>
