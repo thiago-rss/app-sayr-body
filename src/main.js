@@ -1,6 +1,7 @@
 import { initSayrShell } from './ui/sayr-shell.js';
 import { encodeWavArrayBufferFromChannels, triggerBlobDownload } from './core/wav-encoder.js';
 import { MasterWavRecorder, SayrSyncBridge, mountStudioPerformanceBar } from './core/sayr-studio-bridge.js';
+import { Binaural3DStage, LiveAudioInput, exportSfzBundle, mountWave4SuiteBridge } from './core/sayr-wave4-engine.js';
 import { synthesizeBodyIRChannels, computeModalFrequencies, MATERIAL_PROFILES } from './dsp/body-ir-engine.js';
 import { BODY_DEMO_PRESETS } from './dsp/body-demo-presets.js';
 import { BodyCanvasView } from './ui/body-canvas.js';
@@ -20,6 +21,8 @@ if ('serviceWorker' in navigator) {
 const syncBridge = new SayrSyncBridge(APP_SLUG);
 const syncChannel = syncBridge.channel;
 const masterRecorder = new MasterWavRecorder(APP_SLUG);
+const binauralStage = new Binaural3DStage();
+const liveInput = new LiveAudioInput();
 
 const params = {
   geometry: 'cavity',
@@ -293,8 +296,8 @@ async function ensureAudio() {
 
       wetGain.connect(masterGain);
       masterGain.connect(wetAnalyser);
-      masterGain.connect(audioCtx.destination);
-      await masterRecorder.attach(audioCtx, masterGain);
+      const stageOut = binauralStage.attach(audioCtx, masterGain, audioCtx.destination);
+      await masterRecorder.attach(audioCtx, stageOut);
 
       pushLiveModalParams();
       if (currentIRData && currentIRData.sampleRate === audioCtx.sampleRate) {
@@ -823,5 +826,71 @@ mountStudioPerformanceBar({
   onToggleCvLink: (on) => {
     syncBridge.setCvEnabled(on);
     setStatus(on ? 'Link CV ativo (escutando Kinetix/Studio)' : 'Link CV desligado');
+  }
+});
+
+
+// ── Onda 4: Live In (Mic/Oud → Relíquia Modal + Convolver), Binaural 3D HRTF, SFZ/.sayrinst e Sync ──
+mountWave4SuiteBridge({
+  appSlug: APP_SLUG,
+  liveInLabel: '🎙 Mic→Relíquia',
+  sfzLabel: '📦 IR+SFZ',
+  onToggleLiveIn: async (btn) => {
+    try {
+      await ensureAudio();
+      if (!liveInput.active) {
+        await liveInput.start(audioCtx, { gain: 0.9 });
+        liveInput.connectTo(workletNode);
+        btn.textContent = '■ Parar Mic';
+        setStatus('Mic/Oud atravessando a Relíquia ao vivo (use fones!)');
+        return true;
+      }
+      liveInput.stop();
+      btn.textContent = '🎙 Mic→Relíquia';
+      setStatus('Entrada ao vivo encerrada');
+      return false;
+    } catch (err) {
+      liveInput.stop();
+      setStatus(err?.message || 'Permissão de microfone recusada');
+      return false;
+    }
+  },
+  onToggleBinaural: async (enabled) => {
+    await ensureAudio();
+    binauralStage.setEnabled(enabled);
+    setStatus(enabled ? 'Binaural 3D HRTF ativo' : 'Binaural 3D desativado');
+    return enabled;
+  },
+  onExportSfzStems: () => {
+    const ir = currentIRData || synthesizeBodyIRChannels(params, 48000);
+    exportSfzBundle({
+      appSlug: APP_SLUG,
+      presetName: selDemoPreset?.value || params.material || 'body-relic',
+      channels: [ir.left, ir.right],
+      sampleRate: ir.sampleRate || 48000,
+      rootNote: 60,
+      loopMode: 'no_loop',
+      metadata: { material: params.material, shape: params.shape, rt60: params.rt60 }
+    });
+    setStatus('IR WAV 24-bit + SFZ + .sayrinst exportados');
+  },
+  onMacroXY: (msg) => {
+    if (typeof msg.x === 'number') {
+      params.abstraction = Math.max(0, Math.min(1, msg.x));
+    }
+    if (typeof msg.y === 'number') {
+      params.bowAmount = Math.max(0, Math.min(1, msg.y));
+    }
+    pushLiveModalParams();
+  },
+  onBinauralUpdate: (msg) => {
+    if (typeof msg.enabled === 'boolean') binauralStage.setEnabled(msg.enabled);
+    binauralStage.setSpatial(msg);
+  },
+  onSetlistRecall: (cue) => {
+    if (cue?.presetId && typeof applyDemoPreset === 'function') applyDemoPreset(cue.presetId);
+  },
+  onThemeSync: (themeId) => {
+    document.documentElement.dataset.theme = themeId;
   }
 });
